@@ -1122,4 +1122,163 @@ class ApiService {
     if (res.statusCode != 200) throw Exception('Failed to get calendar data');
     return body;
   }
+
+  // ---- Sevak Library ----
+  //
+  // `/api/sevak-library` is authenticated with the same CRM JWT as the rest of
+  // this app, so the ngo-admin session that reaches this screen can read and
+  // action memberships without a separate login.
+
+  /// A 401 here is usually an access token that lapsed mid-flight. `_send`
+  /// already swapped it for a fresh one, so retrying once with the new token
+  /// avoids a spurious "session expired" banner.
+  static Future<http.Response> _sevakGet(
+    String path, {
+    Map<String, String>? query,
+  }) async {
+    Future<http.Response> once() async {
+      final uri = Uri.parse('$baseUrl/sevak-library$path').replace(
+        queryParameters: (query == null || query.isEmpty) ? null : query,
+      );
+      return _get(uri, headers: await _headers());
+    }
+
+    var res = await once();
+    if (res.statusCode == 401) res = await once();
+    return res;
+  }
+
+  static Future<http.Response> _sevakPost(String path, {Object? body}) async {
+    Future<http.Response> once() async => _post(
+          Uri.parse('$baseUrl/sevak-library$path'),
+          headers: await _headers(),
+          body: jsonEncode(body ?? const <String, dynamic>{}),
+        );
+
+    var res = await once();
+    if (res.statusCode == 401) res = await once();
+    return res;
+  }
+
+  static Map<String, dynamic> _sevakDecode(http.Response res, String fallback) {
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(res.body);
+    } catch (_) {
+      decoded = null;
+    }
+    final map = decoded is Map
+        ? Map<String, dynamic>.from(decoded)
+        : <String, dynamic>{};
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      final message = map['message']?.toString();
+      throw ApiException(
+        message == null || message.isEmpty ? fallback : message,
+        statusCode: res.statusCode,
+      );
+    }
+    return map;
+  }
+
+  static Map<String, dynamic> _sevakRow(http.Response res, String fallback) {
+    final body = _sevakDecode(res, fallback);
+    final data = body['data'];
+    return data is Map
+        ? Map<String, dynamic>.from(data)
+        : <String, dynamic>{};
+  }
+
+  static Map<String, dynamic> _sevakData(http.Response res, String fallback) {
+    final body = _sevakDecode(res, fallback);
+    final data = body['data'];
+    return data is Map
+        ? Map<String, dynamic>.from(data)
+        : <String, dynamic>{};
+  }
+
+  static Future<Map<String, dynamic>> getSevakDashboard() async {
+    final res = await _sevakGet('/dashboard');
+    return _sevakData(res, 'Could not load the library dashboard');
+  }
+
+  /// Returns the raw envelope: `{success, data, count, page, pageSize}`.
+  static Future<Map<String, dynamic>> getSevakApplications({
+    String? q,
+    String? status,
+    int page = 1,
+    int limit = 200,
+  }) async {
+    final query = <String, String>{
+      'page': '$page',
+      'limit': '$limit',
+    };
+    if (q != null && q.trim().isNotEmpty) query['q'] = q.trim();
+    if (status != null && status.isNotEmpty) query['status'] = status;
+    final res = await _sevakGet('/applications', query: query);
+    return _sevakDecode(res, 'Could not load library applications');
+  }
+
+  static Future<Map<String, dynamic>> getSevakApplication(String id) async {
+    final res = await _sevakGet('/applications/$id');
+    return _sevakData(res, 'Could not load this application');
+  }
+
+  /// Presigned document links, keyed `passport` / `identity` / `signature`.
+  /// Missing documents come back as null. Links expire after an hour, so the
+  /// detail sheet fetches them when it opens rather than caching them.
+  static Future<Map<String, String?>> getSevakPhotoUrls(String id) async {
+    final res = await _sevakGet('/applications/$id/photo-url');
+    final body = _sevakDecode(res, 'Could not load application photos');
+    final data = body['data'];
+    if (data is! Map) return const {};
+    return {
+      for (final key in ['passport', 'identity', 'signature'])
+        key: data[key]?.toString(),
+    };
+  }
+
+  static Future<Map<String, dynamic>> verifySevakApplication(String id) async {
+    final res = await _sevakPost('/applications/$id/verify');
+    return _sevakRow(res, 'Could not verify this payment');
+  }
+
+  static Future<Map<String, dynamic>> approveSevakApplication(String id) async {
+    final res = await _sevakPost('/applications/$id/approve');
+    return _sevakRow(res, 'Could not approve this membership');
+  }
+
+  static Future<Map<String, dynamic>> rejectSevakApplication(
+    String id,
+    String reason,
+  ) async {
+    final res = await _sevakPost(
+      '/applications/$id/reject',
+      body: {'reason': reason},
+    );
+    return _sevakRow(res, 'Could not reject this application');
+  }
+
+  static Future<Map<String, dynamic>> renewSevakApplication(
+    String id, {
+    required num fee,
+    required String transactionId,
+    required String startDate,
+  }) async {
+    final res = await _sevakPost(
+      '/applications/$id/renew',
+      body: {
+        'fee': fee,
+        'transactionId': transactionId,
+        'startDate': startDate,
+      },
+    );
+    return _sevakRow(res, 'Could not renew this membership');
+  }
+
+  /// Returns the email result (`{sent, error}`); approval stays valid even when
+  /// the email fails.
+  static Future<Map<String, dynamic>> sendSevakMembershipEmail(String id) async {
+    final res = await _sevakPost('/applications/$id/emails/membership');
+    return _sevakDecode(res, 'Membership issued, but the email could not be sent');
+  }
 }
