@@ -225,10 +225,6 @@ export async function getWhatsAppQr(id) {
   return res.data
 }
 
-export async function listLibraryPayments(limit = 100) {
-  const res = await req(`${P}/payments${queryString({ limit })}`)
-  return res.data || []
-}
 
 // ---- Membership plans / rates -------------------------------------------
 export async function listPlans({ all = false } = {}) {

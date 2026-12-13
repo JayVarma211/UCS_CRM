@@ -173,7 +173,6 @@ import { ensureLeadsRecruiterFkSchema } from './bootstrap/ensureLeadsRecruiterFk
 import { ensureSsLeadAiSchema } from './bootstrap/ensureSsLeadAiSchema.js';
 import { ensureSevakRenewalSchema } from './bootstrap/ensureSevakRenewalSchema.js';
 import { ensureSevakWhatsAppSchema } from './bootstrap/ensureSevakWhatsAppSchema.js';
-import { ensureSevakPaymentSchema } from './bootstrap/ensureSevakPaymentSchema.js';
 import { ensureSevakPlanSchema } from './bootstrap/ensureSevakPlanSchema.js';
 import { ensureFroDonorLogOperatorSchema } from './bootstrap/ensureFroDonorLogOperatorSchema.js';
 import { ensureSevakSignatureSchema } from './bootstrap/ensureSevakSignatureSchema.js';
@@ -263,7 +262,7 @@ const databaseDist = path.resolve(__dirname, '../../database/dist');
 const recruitDist = path.resolve(__dirname, '../../recruit-quizz/dist');
 const votingDist = path.resolve(__dirname, '../../others/voting/dist');
 const audienceVotingDist = path.resolve(__dirname, '../../others/audience-voting/dist');
-const sevakLibraryDist = path.resolve(__dirname, '../../others/sevak-library/sevak-library/dist');
+const sevakLibraryDist = path.resolve(__dirname, '../../others/sevak-library/dist');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 let gitCommit = 'unknown';
@@ -1506,7 +1505,6 @@ await ensureBugsSchema().catch(e => console.error('ensureBugsSchema failed:', e?
 await ensureSsLeadAiSchema().catch(e => console.error('ensureSsLeadAiSchema failed:', e?.message || e));
     await ensureSevakRenewalSchema().catch(e => console.error('ensureSevakRenewalSchema failed:', e?.message || e));
     await ensureSevakWhatsAppSchema().catch(e => console.error('ensureSevakWhatsAppSchema failed:', e?.message || e));
-    await ensureSevakPaymentSchema().catch(e => console.error('ensureSevakPaymentSchema failed:', e?.message || e));
 await ensureSevakPlanSchema().catch(e => console.error('ensureSevakPlanSchema failed:', e?.message || e));
     await ensureSevakSignatureSchema().catch(e => console.error('ensureSevakSignatureSchema failed:', e?.message || e));
     await ensureFroDonorLogOperatorSchema().catch(e => console.error('ensureFroDonorLogOperatorSchema failed:', e?.message || e));

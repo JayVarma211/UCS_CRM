@@ -1,6 +1,0 @@
-node_modules/
-.env
-vendor/youpi-pg/node_modules/
-vendor/youpi-pg/data/
-*.log
-.DS_Store
