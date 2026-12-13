@@ -7,7 +7,7 @@ import CheckoutPage from './CheckoutPage.jsx'
 import DonePage from './DonePage.jsx'
 import SignaturePad from './SignaturePad.jsx'
 
-function Field({ field, value, onChange, error }) {
+function Field({ field, value, onChange, error, planPrices }) {
   const handleText = (e) => onChange(field.id, e.target.value)
 
   if (field.type === 'textarea') {
@@ -61,18 +61,26 @@ function Field({ field, value, onChange, error }) {
           {field.required && <span className="req">*</span>}
         </span>
         {field.helpText && <p className="help-text">{field.helpText}</p>}
-        <div className="options">
-          {field.options.map((opt) => (
-            <label key={opt} className="option">
-              <input
-                type="radio"
-                name={field.id}
-                checked={value === opt}
-                onChange={() => onChange(field.id, opt)}
-              />
-              <span>{opt}</span>
-            </label>
-          ))}
+        <div className={`options${field.id === 'membershipType' ? ' options-plans' : ''}`}>
+          {field.options.map((opt) => {
+            const price = field.id === 'membershipType' ? Number(planPrices?.[opt]) : NaN
+            return (
+              <label key={opt} className="option">
+                <input
+                  type="radio"
+                  name={field.id}
+                  checked={value === opt}
+                  onChange={() => onChange(field.id, opt)}
+                />
+                <span>{opt}</span>
+                {Number.isFinite(price) && price > 0 && (
+                  <span className="option-price">
+                    ₹{price.toLocaleString('en-IN')}
+                  </span>
+                )}
+              </label>
+            )
+          })}
         </div>
         {error && <p className="error-text">{error}</p>}
       </div>
@@ -264,7 +272,7 @@ function AboutLibrary({ section }) {
   )
 }
 
-function SectionBody({ section, values, onChange, errors }) {
+function SectionBody({ section, values, onChange, errors, planPrices }) {
   if (section.type === 'info') return <AboutLibrary section={section} />
   return section.fields.map((f) => (
     <Field
@@ -273,6 +281,7 @@ function SectionBody({ section, values, onChange, errors }) {
       value={values[f.id]}
       onChange={onChange}
       error={errors[f.id]}
+      planPrices={planPrices}
     />
   ))
 }
@@ -442,17 +451,18 @@ export default function App() {
       </header>
 
       <div className="progress-wrap">
-        <div className="progress-bar">
+        <div className="progress-meta">
+          <strong>Step {current + 1} of {total}</strong>
+          <span>{progress}% complete</span>
+        </div>
+        <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-label="Application progress">
           <div className="progress-fill" style={{ width: `${progress}%` }} />
         </div>
-        <span className="progress-label">
-          {current + 1} of {total} sections
-        </span>
       </div>
 
       <div className="card">
-        <h3 className="section-title">{section.title}</h3>
-        <SectionBody section={section} values={values} onChange={handleChange} errors={errors} />
+        <h3 className="section-title">{section.title.replace(' - ', ' · ')}</h3>
+        <SectionBody section={section} values={values} onChange={handleChange} errors={errors} planPrices={planPrices} />
 
         {submitError && <p className="error-text submit-error">{submitError}</p>}
 
@@ -463,7 +473,7 @@ export default function App() {
             </button>
           )}
           <button className="btn-primary" onClick={goNext} disabled={submitting}>
-            {submitting ? 'Submitting...' : current === total - 1 ? 'Pay Now' : 'Next'}
+            {submitting ? 'Submitting…' : current === total - 1 ? 'Continue to payment' : 'Next'}
           </button>
         </div>
       </div>

@@ -7,8 +7,7 @@ import { formatINR, formatDate } from './formUtils.js'
 
 const PAID_STATUS = {
   PAYMENT_SUBMITTED: 'Payment submitted — awaiting admin verification',
-  VERIFIED: 'Payment verified — membership being issued',
-  APPROVED: 'Approved — membership active'
+  VERIFIED: 'Payment verified — membership being issued'
 }
 
 export default function ResumePayPage() {

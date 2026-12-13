@@ -1,0 +1,35 @@
+/* Membership pay/status additions for the Applications tab. Kept in a small
+   separate file because admin.css contains legacy mixed-encoding bytes. */
+
+.panel-sevak .member-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+
+.panel-sevak .member-filter-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.panel-sevak .app-table .col-pay { width: 134px; }
+.panel-sevak .app-table .col-status { width: 100px; }
+
+.panel-sevak .app-table .col-status .admin-badge,
+.panel-sevak .app-card-rows .admin-badge {
+  font-size: 11.5px;
+  padding: 3px 9px;
+}
+
+@media (max-width: 700px) {
+  .panel-sevak .member-filter-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+}

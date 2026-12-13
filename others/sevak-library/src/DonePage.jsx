@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import { CheckCircle2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { getApplicationByRef } from './api.js'
 import { formatDate, formatINR } from './formUtils.js'
 
 const STATUS_META = {
   SUBMITTED: { label: 'Application submitted — payment pending', cls: 'status-pending' },
-  PAYMENT_SUBMITTED: { label: 'Payment submitted — awaiting admin verification', cls: 'status-pending' },
+  PAYMENT_SUBMITTED: { label: 'Payment submitted — awaiting verification', cls: 'status-pending' },
   VERIFIED: { label: 'Payment verified — membership being issued', cls: 'status-verified' },
   APPROVED: { label: 'Approved — membership active', cls: 'status-approved' }
 }
@@ -65,19 +66,13 @@ export default function DonePage({ application, onReset }) {
   return (
     <div className="page">
       <div className="card thank-you">
-        <div className="thank-icon">✓</div>
+        <div className="thank-icon"><CheckCircle2 size={30} /></div>
         <h2>Thank you{active?.full_name ? `, ${active.full_name}` : ''}!</h2>
         <p>Your application has been received successfully.</p>
 
         {active?.status === 'SUBMITTED' && (
           <Link className="btn-primary" to={`/pay/${active.ref}`}>
             Complete your payment
-          </Link>
-        )}
-
-        {active?.status === 'APPROVED' && (
-          <Link className="btn-primary" to={`/renew/${active.ref}`}>
-            Renew online
           </Link>
         )}
 
