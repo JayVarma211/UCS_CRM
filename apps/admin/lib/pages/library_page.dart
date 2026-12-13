@@ -247,7 +247,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   List<Map<String, dynamic>> get _filtered {
     final query = _query.trim().toLowerCase();
-    return _rows.where((row) {
+    final list = _rows.where((row) {
       if (_renewalOnly && !isSevakRenewalDue(row)) return false;
       if (_status != 'all' && row['status'] != _status) return false;
       if (query.isEmpty) return true;
@@ -260,6 +260,16 @@ class _LibraryPageState extends State<LibraryPage> {
       ].whereType<Object>().join(' ').toLowerCase();
       return haystack.contains(query);
     }).toList();
+
+    list.sort((a, b) {
+      final rank = sevakMembershipRank(a).compareTo(sevakMembershipRank(b));
+      if (rank != 0) return rank;
+      final at = DateTime.tryParse(a['created_at']?.toString() ?? '');
+      final bt = DateTime.tryParse(b['created_at']?.toString() ?? '');
+      if (at != null && bt != null) return bt.compareTo(at);
+      return 0;
+    });
+    return list;
   }
 
   Future<void> _openApplication(Map<String, dynamic> row) async {
@@ -334,42 +344,25 @@ class _LibraryPageState extends State<LibraryPage> {
       padding: EdgeInsets.fromLTRB(
         Responsive.pad(context, 16),
         Responsive.pad(context, 12),
-        Responsive.pad(context, 8),
+        Responsive.pad(context, 16),
         0,
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Library',
-                  style: textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: scheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Sevak Library memberships',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+          Text(
+            'Library',
+            style: textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
             ),
           ),
-          IconButton(
-            onPressed: _loading ? null : () => _load(),
-            tooltip: 'Refresh library',
-            icon: _loading
-                ? SizedBox(
-                    width: Responsive.sp(context, 18),
-                    height: Responsive.sp(context, 18),
-                    child: const CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(LucideIcons.refreshCw, size: 20),
+          const SizedBox(height: 2),
+          Text(
+            'Sevak Library memberships',
+            style: textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),

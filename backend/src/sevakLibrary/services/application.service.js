@@ -3,6 +3,7 @@ import { HeadObjectCommand } from '@aws-sdk/client-s3'
 import db from '../config/supabase.js'
 import { sql } from '../../config/db.js'
 import { AppError } from '../middleware/errorHandler.js'
+import { sendApplicationEmail } from './email.service.js'
 
 const S3_FOLDER = 'sevak-library'
 const S3_STORAGE = () => db.storage.from(S3_FOLDER)
@@ -167,9 +168,58 @@ export async function getApplicationById(id) {
   return ensureRow({ data, error }, 'Application not found')
 }
 
-export async function verifyPayment(id) {
-  const { data, error } = await db.from('applications').update({ status: 'VERIFIED', updated_at: new Date().toISOString() }).eq('id', id).select().single()
-  return ensureRow({ data, error })
+export async function verifyPayment(id, { discountAmount } = {}) {
+  const row = await getApplicationById(id)
+  // A stale dialog can retry after the row was already approved; treat that as
+  // success so the client closes and refreshes instead of erroring.
+  if (row.status === 'APPROVED') {
+    return { ...row, alreadyApproved: true, emailQueued: false }
+  }
+  if (row.status !== 'PAYMENT_SUBMITTED') {
+    throw new AppError('Only payments awaiting verification can be verified', 400)
+  }
+
+  const actual = Number(row.membership_fee) || 0
+  const parsed = Number(discountAmount)
+  const discount = Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+  if (discount > actual) {
+    throw new AppError('Discount cannot be more than the membership fee', 400)
+  }
+
+  // If the planned period has already lapsed while the payment sat in review,
+  // approving now would immediately read as Inactive/Unpaid. Start the period
+  // from today instead, exactly like the renewal flow does.
+  const today = toISODate(new Date())
+  const plannedEnd = String(row.end_date || '').slice(0, 10)
+  let startDate = row.start_date
+  let endDate = row.end_date
+  if (!plannedEnd || plannedEnd < today) {
+    startDate = today
+    endDate = addPlanDuration(today, row.membership_type) || row.end_date
+  }
+
+  const { data, error } = await db.from('applications')
+    .update({
+      status: 'VERIFIED',
+      membership_fee: Math.max(0, actual - discount),
+      discount_amount: discount,
+      start_date: startDate,
+      end_date: endDate,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .select()
+    .single()
+  const verified = ensureRow({ data, error })
+
+  // Verifying the payment is the final step: issue the membership straight
+  // away so the row flips to Paid/Active immediately. The email is sent in the
+  // background — SMTP can take a few seconds and must not hold up the response.
+  const approved = await approveApplication(id)
+  sendApplicationEmail(id, 'membership').catch((e) => {
+    console.error('[sevak verify] membership email failed:', e?.message || String(e))
+  })
+  return { ...approved, verifiedAt: verified.updated_at, emailQueued: true }
 }
 
 // Matches approve_application: keeps an existing membership_id (imported
@@ -213,6 +263,7 @@ const PLAN_ADD = {
   Quarterly: { months: 3 },
   'Half-Yearly': { months: 6 },
   Annual: { months: 12 },
+  Yearly: { months: 12 },
 }
 
 const toISODate = (d) => {

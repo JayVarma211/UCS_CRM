@@ -6382,3 +6382,153 @@
   gap: 5px;
   text-decoration: none;
 }
+
+/* ---------- PG renters tab ------------------------------------------------ */
+.panel-sevak .admin-badge.st-active {
+  background: #dcfce7;
+  color: #15803d;
+}
+.panel-sevak .admin-badge.st-left {
+  background: #f1f5f9;
+  color: #475569;
+}
+.panel-sevak .pg-view .app-toolbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.panel-sevak .pg-view .actions-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.panel-sevak .pg-view .actions-cell .btn-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.panel-sevak .pg-muted { color: var(--muted); }
+.panel-sevak .pg-paid {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #15803d;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.panel-sevak .pg-due {
+  color: #b45309;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.panel-sevak .pg-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+  line-height: 1.45;
+}
+.panel-sevak .pg-check input {
+  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--green, #0ea5e9);
+  flex-shrink: 0;
+}
+.panel-sevak .pg-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  border-radius: 10px;
+  padding: 9px 11px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.panel-sevak .pg-note.out {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+.panel-sevak .pg-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.panel-sevak .pg-totals > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.panel-sevak .pg-total-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.panel-sevak .pg-totals strong {
+  font-size: 16px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.panel-sevak .pg-ledger-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 18px 0 10px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.panel-sevak .pg-ledger-title span {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.panel-sevak .pg-ledger-wrap { overflow-x: auto; }
+.panel-sevak .pg-ledger { min-width: 520px; font-size: 13px; }
+.panel-sevak .pg-dir {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.panel-sevak .pg-dir.in { color: #15803d; }
+.panel-sevak .pg-dir.out { color: #b91c1c; }
+.panel-sevak .pg-amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.panel-sevak .pg-amount.in { color: #15803d; }
+.panel-sevak .pg-amount.out { color: #b91c1c; }
+@media (max-width: 520px) {
+  .panel-sevak .pg-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* PG import modal: hint on the left, template button on the right */
+.panel-sevak .pg-import-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.panel-sevak .pg-import-head .edit-hint {
+  flex: 1 1 320px;
+  line-height: 1.5;
+}

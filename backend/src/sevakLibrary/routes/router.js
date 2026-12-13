@@ -6,6 +6,7 @@ import * as emailC from '../controllers/email.controller.js'
 import * as couponC from '../controllers/coupon.controller.js'
 import * as waC from '../controllers/whatsapp.controller.js'
 import * as planC from '../controllers/plan.controller.js'
+import * as pgC from '../controllers/pg.controller.js'
 
 const router = Router()
 
@@ -60,6 +61,16 @@ router.post('/whatsapp/sessions', waC.connect)
 router.post('/whatsapp/sessions/:id/start', waC.start)
 router.post('/whatsapp/sessions/:id/logout', waC.logout)
 router.get('/whatsapp/sessions/:id/qr', waC.qr)
+
+// ── PG renters (manual entry from the Accounts > Library tab) ───────────
+router.get('/pg/renters', pgC.list)
+router.post('/pg/renters', pgC.create)
+router.post('/pg/renters/import', pgC.importMany)
+router.get('/pg/renters/:id', pgC.get)
+router.put('/pg/renters/:id', pgC.update)
+router.delete('/pg/renters/:id', pgC.remove)
+router.post('/pg/renters/:id/rent', pgC.collectRent)
+router.post('/pg/renters/:id/checkout', pgC.checkout)
 
 router.get('/coupons', couponC.list)
 router.post('/coupons', couponC.create)

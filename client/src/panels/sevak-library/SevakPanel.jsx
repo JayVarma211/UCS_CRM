@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ClipboardList, Tag, UploadCloud, AlertTriangle, Loader2, BookOpen, RefreshCw, MessageCircle, IndianRupee } from 'lucide-react'
+import { ClipboardList, Tag, UploadCloud, AlertTriangle, Loader2, BookOpen, House, MessageCircle, IndianRupee, Settings } from 'lucide-react'
 import './admin.css'
 import './member-status.css'
 import { ToastProvider } from './toast.jsx'
@@ -12,32 +12,37 @@ import ApplicationDetail from './ApplicationDetail.jsx'
 import DrillListModal from './DrillListModal.jsx'
 import WhatsAppAlerts from './WhatsAppAlerts.jsx'
 import Plans from './Plans.jsx'
+import PgRenters from './PgRenters.jsx'
 
 const TABS = [
   { key: 'applications', label: 'Applications', icon: <ClipboardList size={15} /> },
-  { key: 'coupons', label: 'Coupons', icon: <Tag size={15} /> },
-  { key: 'import', label: 'Import members', icon: <UploadCloud size={15} /> },
-  { key: 'whatsapp', label: 'WhatsApp', icon: <MessageCircle size={15} /> },
-  { key: 'plans', label: 'Plans & Rates', icon: <IndianRupee size={15} /> }
+  { key: 'pg', label: 'PG', icon: <House size={15} /> },
+  { key: 'coupons', label: 'Coupons', icon: <Tag size={15} /> }
 ]
 
-function SevakLibraryView() {
+const SETTINGS_TAB = { key: 'settings', label: 'Settings', icon: <Settings size={15} /> }
+
+const SETTINGS_TABS = [
+  { key: 'plans', label: 'Plans & Rates', icon: <IndianRupee size={14} /> },
+  { key: 'whatsapp', label: 'WhatsApp', icon: <MessageCircle size={14} /> },
+  { key: 'import', label: 'Import members', icon: <UploadCloud size={14} /> }
+]
+
+function SevakLibraryView({ canManageSettings = false }) {
   const [tab, setTab] = useState('applications')
+  const [settingsTab, setSettingsTab] = useState('plans')
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
   const [drill, setDrill] = useState({ id: 0, filters: {} })
   const [drillFilters, setDrillFilters] = useState(null)
   const [editOnOpen, setEditOnOpen] = useState(false)
-  const [updatedAt, setUpdatedAt] = useState(null)
-  const [refreshing, setRefreshing] = useState(false)
 
   const load = useCallback(async () => {
     setError('')
     try {
       const res = await listApplications({ limit: 200 })
       setRows(res.data || [])
-      setUpdatedAt(new Date())
     } catch (e) {
       setRows([])
       setError(e.message)
@@ -80,7 +85,6 @@ function SevakLibraryView() {
     try {
       const res = await listApplications({ limit: 200 })
       setRows(res.data || [])
-      setUpdatedAt(new Date())
       setSelected((current) => {
         if (!current) return current
         const found = (res.data || []).find((r) => r.id === current.id)
@@ -91,12 +95,6 @@ function SevakLibraryView() {
     }
   }, [])
 
-  const refreshAll = useCallback(async () => {
-    setRefreshing(true)
-    await refresh()
-    setRefreshing(false)
-  }, [refresh])
-
   return (
     <div className="panel-sevak">
       <div className="sevak-panel-head">
@@ -105,33 +103,16 @@ function SevakLibraryView() {
           <small>Membership applications · Being Sevak Charitable Trust</small>
         </div>
         <div className="sevak-panel-tabs">
-          {TABS.map((t) => (
+          {(canManageSettings ? [...TABS, SETTINGS_TAB] : TABS).map((t) => (
             <button key={t.key} className={`sevak-panel-tab ${tab === t.key ? 'active' : ''}`} onClick={() => handleTab(t.key)}>
               {t.icon} {t.label}
             </button>
           ))}
         </div>
-        <div className="sevak-panel-meta">
-          {rows && <span className="sevak-panel-count">{rows.length} applications</span>}
-          {updatedAt && (
-            <span className="sevak-panel-updated" title="Last updated">
-              Updated {updatedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-            </span>
-          )}
-          <button
-            type="button"
-            className="sevak-panel-refresh"
-            onClick={refreshAll}
-            disabled={refreshing}
-            title="Refresh data"
-          >
-            <RefreshCw size={14} className={refreshing ? 'spin' : ''} />
-          </button>
-        </div>
       </div>
 
       <div className="sevak-panel-body">
-        {error && (
+        {error && tab !== 'pg' && (
           <div className="sevak-panel-err">
             <AlertTriangle size={16} />
             <span>Could not load Sevak Library data: {error}.</span>
@@ -141,7 +122,7 @@ function SevakLibraryView() {
           </div>
         )}
 
-        {!rows && !error && tab !== 'applications' && tab !== 'whatsapp' && tab !== 'plans' && <div className="admin-loading"><Loader2 size={24} className="spin" /><p>Loading applications...</p></div>}
+        {!rows && !error && tab !== 'applications' && tab !== 'settings' && tab !== 'pg' && <div className="admin-loading"><Loader2 size={24} className="spin" /><p>Loading applications...</p></div>}
 
         {rows && tab === 'dashboard' && <Dashboard rows={rows} onOpen={openDetail} onDrill={openDrill} />}
         {tab === 'applications' && (
@@ -151,15 +132,32 @@ function SevakLibraryView() {
             loading={!rows && !error}
             onOpen={openDetail}
             initialFilters={drill.filters}
-            onRefresh={refreshAll}
-            refreshing={refreshing}
             refresh={refresh}
           />
         )}
         {rows && tab === 'coupons' && <Coupons rows={rows} />}
-        {tab === 'whatsapp' && <WhatsAppAlerts />}
-        {tab === 'plans' && <Plans />}
-        {rows && tab === 'import' && <ImportMembers onImported={load} />}
+        {tab === 'pg' && <PgRenters />}
+        {tab === 'settings' && (
+          <div className="sevak-settings">
+            <div className="sevak-settings-tabs" role="tablist" aria-label="Settings sections">
+              {SETTINGS_TABS.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={settingsTab === s.key}
+                  className={`sevak-settings-tab ${settingsTab === s.key ? 'active' : ''}`}
+                  onClick={() => setSettingsTab(s.key)}
+                >
+                  {s.icon} {s.label}
+                </button>
+              ))}
+            </div>
+            {settingsTab === 'plans' && <Plans />}
+            {settingsTab === 'whatsapp' && <WhatsAppAlerts />}
+            {settingsTab === 'import' && <ImportMembers onImported={load} />}
+          </div>
+        )}
       </div>
 
       {rows && drillFilters && (
@@ -187,10 +185,10 @@ function SevakLibraryView() {
   )
 }
 
-export default function SevakPanel() {
+export default function SevakPanel({ canManageSettings = false }) {
   return (
     <ToastProvider>
-      <SevakLibraryView />
+      <SevakLibraryView canManageSettings={canManageSettings} />
     </ToastProvider>
   )
 }

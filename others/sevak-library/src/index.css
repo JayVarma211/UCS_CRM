@@ -1087,3 +1087,56 @@ input.readonly { background: var(--green-tint); color: var(--muted); border-styl
   .nav-buttons .btn-primary, .nav-buttons .btn-secondary { width: 100%; margin: 0; }
   .qr-canvas { width: min(64vw, 210px); height: min(64vw, 210px); }
 }
+
+
+/* Checkout v2 — two columns, dynamic QR */
+.page-checkout { max-width: 980px; }
+.pay-layout {
+  display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 20px; align-items: start;
+}
+.pay-layout > .checkout-card { max-width: none; margin: 0; }
+.pay-side { display: grid; gap: 16px; }
+.qr-panel, .utr-panel {
+  background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+  padding: 22px; box-shadow: var(--shadow);
+}
+.qr-panel { text-align: center; }
+.qr-kicker {
+  display: block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--muted);
+}
+.qr-panel .qr-canvas {
+  width: 100%; height: auto; border: 0; padding: 0; margin: 14px auto 10px;
+  display: flex; justify-content: center; background: none; border-radius: 0;
+}
+.qr-panel .qr-canvas svg { width: min(100%, 220px); height: auto; display: block; border-radius: 10px; }
+.qr-panel .upi-id-row { justify-content: center; }
+.qr-panel .upi-id { font-size: 14.5px; font-weight: 600; letter-spacing: 0.01em; }
+.pay-apps {
+  margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: center; gap: 8px;
+}
+.pay-apps > span { width: 100%; font-size: 11.5px; color: var(--muted); }
+.app-btn-sm {
+  min-height: 38px; padding: 8px 12px; font-size: 12.5px; font-weight: 600;
+  border-radius: 9px; background: #fff; border: 1px solid var(--border); color: var(--ink);
+}
+.app-btn-sm:hover { background: var(--green-tint); border-color: #b9cabf; }
+.utr-panel .checkout-subtitle { margin-top: 0; }
+.utr-panel .help-text { margin-bottom: 14px; }
+.utr-submit { width: 100%; margin-top: 6px; }
+.pay-trust {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0 0 18px; padding: 12px 14px;
+  background: var(--green-tint); border: 1px solid #d6e5dc; border-radius: 12px;
+  color: var(--green-dark); font-size: 12.5px; line-height: 1.45;
+}
+.pay-trust svg { flex: 0 0 auto; margin-top: 1px; color: var(--green); }
+
+@media (max-width: 860px) {
+  .pay-layout { grid-template-columns: 1fr; }
+  .pay-side { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .qr-panel, .utr-panel { padding: 18px 16px; border-radius: 16px; }
+  .qr-panel .qr-canvas svg { width: min(70vw, 220px); }
+}

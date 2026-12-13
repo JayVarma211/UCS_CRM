@@ -13,6 +13,7 @@ import 'pages/onboarding_page.dart';
 import 'pages/requests_page.dart';
 import 'pages/admin_attendance_page.dart';
 import 'pages/library_page.dart';
+import 'pages/pg_renters_view.dart';
 import 'pages/splash_page.dart';
 
 void main() async {
@@ -436,7 +437,7 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
-  int _maxTabIndex() => _isAdmin ? 2 : 0;
+  int _maxTabIndex() => _isAdmin ? 3 : 0;
 
   Future<void> _loadAnnouncement() async {
     final announcement = RemoteConfigService.instance.announcement;
@@ -473,6 +474,7 @@ class _MainShellState extends State<MainShell> {
             RequestsPage(),
             AdminAttendancePage(onLogout: widget.onLogout),
             LibraryPage(onLogout: widget.onLogout),
+            PgRentersPage(),
           ]
         : <Widget>[const Center(child: Text('Admin access required'))];
     final navItems = <Widget>[
@@ -497,6 +499,13 @@ class _MainShellState extends State<MainShell> {
           label: 'Library',
           isActive: _currentIndex == 2,
           onTap: () => _switchTo(2),
+        ),
+        _NavItem(
+          icon: LucideIcons.house,
+          activeIcon: LucideIcons.house,
+          label: 'PG',
+          isActive: _currentIndex == 3,
+          onTap: () => _switchTo(3),
         ),
       ],
     ];

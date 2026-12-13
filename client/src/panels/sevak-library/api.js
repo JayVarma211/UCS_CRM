@@ -62,8 +62,9 @@ export async function updateApplication(id, data, transactionId, photos = {}) {
   return res.data
 }
 
-export async function verifyApplication(id) {
-  const res = await req(`${P}/applications/${id}/verify`, { method: 'POST', body: JSON.stringify({}) })
+export async function verifyApplication(id, discountAmount = 0) {
+  const body = Number(discountAmount) > 0 ? { discountAmount: Number(discountAmount) } : {}
+  const res = await req(`${P}/applications/${id}/verify`, { method: 'POST', body: JSON.stringify(body) })
   return res.data
 }
 
@@ -235,4 +236,47 @@ export async function listPlans({ all = false } = {}) {
 export async function updatePlans(plans) {
   const res = await req(`${P}/plans`, { method: 'PUT', body: JSON.stringify({ plans }) })
   return res.data || []
+}
+
+// ---- PG renters ----------------------------------------------------------
+// Deposit is collected once on joining (with the first month's rent), rent is
+// collected every month, and the deposit is refunded on checkout.
+
+export async function listPgRenters({ status, q } = {}) {
+  const res = await req(`${P}/pg/renters${queryString({ status, q })}`)
+  return res.data || []
+}
+
+export async function getPgRenter(id) {
+  const res = await req(`${P}/pg/renters/${id}`)
+  return res.data
+}
+
+export async function createPgRenter(values) {
+  const res = await req(`${P}/pg/renters`, { method: 'POST', body: JSON.stringify(values) })
+  return res.data
+}
+
+export async function updatePgRenter(id, values) {
+  const res = await req(`${P}/pg/renters/${id}`, { method: 'PUT', body: JSON.stringify(values) })
+  return res.data
+}
+
+export async function deletePgRenter(id) {
+  await req(`${P}/pg/renters/${id}`, { method: 'DELETE' })
+}
+
+export async function importPgRenters(rows) {
+  const res = await req(`${P}/pg/renters/import`, { method: 'POST', body: JSON.stringify({ rows }) })
+  return res.data
+}
+
+export async function collectPgRent(id, values) {
+  const res = await req(`${P}/pg/renters/${id}/rent`, { method: 'POST', body: JSON.stringify(values) })
+  return res.data
+}
+
+export async function checkoutPgRenter(id, values) {
+  const res = await req(`${P}/pg/renters/${id}/checkout`, { method: 'POST', body: JSON.stringify(values) })
+  return res.data
 }

@@ -4,10 +4,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../main.dart';
 import '../utils/responsive.dart';
 import '../utils/sevak_meta.dart';
-import 'sevak_status_stamp.dart';
 
-/// One membership application row. Three lines: who and status, the plan and
-/// money, then the reference and period. Contact details stay in the sheet.
+/// One membership row. Kept deliberately quiet: the avatar, the member's name
+/// and the days line live on the tile. Plan, fee, period, membership ID and the
+/// rest of the record are shown in the sheet after tapping the row.
 class LibraryApplicationCard extends StatelessWidget {
   final Map<String, dynamic> row;
   final VoidCallback onTap;
@@ -23,24 +23,9 @@ class LibraryApplicationCard extends StatelessWidget {
     return name.isEmpty ? 'Unnamed applicant' : name;
   }
 
-  String get _membershipId {
-    final id = row['membership_id']?.toString().trim() ?? '';
-    return id.isEmpty ? '' : id;
-  }
-
-  String get _plan {
-    final plan = row['membership_type']?.toString().trim() ?? '';
-    return plan.isEmpty ? 'No plan' : plan;
-  }
-
-  String get _period => formatSevakPeriod(row['start_date'], row['end_date']);
-
-  Color _daysToneColor(String tone) => sevakDaysToneColor(tone);
-
-  String _daysText(SevakDaysInfo info) {
-    if (info.days < 0) return 'Expired ${info.days.abs()}d';
-    if (info.days == 0) return 'Expires today';
-    return '${info.days}d left';
+  String get _initial {
+    final name = _name;
+    return name.isEmpty ? '?' : name.substring(0, 1).toUpperCase();
   }
 
   @override
@@ -48,151 +33,106 @@ class LibraryApplicationCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final colors = Theme.of(context).extension<AppColors>()!;
-    final status = sevakStatusMeta(row['status']?.toString());
-    final days = row['status'] == 'APPROVED'
-        ? sevakDaysRemaining(row['end_date'])
-        : null;
+    final days = sevakDaysForRow(row);
+    final membership = sevakMembershipStatusMeta(row);
+    final avatarColor = membership?.color ?? scheme.outline;
+    final avatarSoft = membership?.soft ?? colors.surfaceContainerHigh;
+    final avatarText = membership?.text ?? scheme.onSurfaceVariant;
+    final daysColor = days == null
+        ? scheme.onSurfaceVariant
+        : sevakDaysToneColor(days.tone);
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+    return Material(
+      color: colors.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: 0.55),
+            ),
           ),
-        ],
-      ),
-      child: Material(
-        color: colors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.all(Responsive.pad(context, 14)),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+          padding: EdgeInsets.symmetric(
+            horizontal: Responsive.pad(context, 12),
+            vertical: Responsive.pad(context, 11),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: Responsive.pad(context, 42),
+                height: Responsive.pad(context, 42),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: avatarSoft,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: avatarColor.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  _initial,
+                  style: textTheme.labelLarge?.copyWith(
+                    color: avatarText,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              SizedBox(width: Responsive.pad(context, 12)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    if (days != null) ...[
+                      const SizedBox(height: 3),
                       Row(
                         children: [
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              _name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: scheme.onSurface,
-                              ),
-                            ),
+                          Icon(
+                            LucideIcons.clock,
+                            size: Responsive.sp(context, 11),
+                            color: daysColor,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 4),
                           Flexible(
-                            flex: 2,
-                            child: SevakStatusStamp(
-                              meta: status,
-                              label: status.shortLabel,
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: Responsive.pad(context, 6)),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
                             child: Text(
-                              '$_plan · ${formatSevakInr(row['membership_fee'])}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodySmall?.copyWith(
-                                fontSize: 12.5,
-                                color: scheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (days != null) ...[
-                            const SizedBox(width: 8),
-                            Flexible(
-                              flex: 2,
-                              child: Text(
-                                _daysText(days),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.right,
-                                style: textTheme.labelSmall?.copyWith(
-                                  fontSize: 11.5,
-                                  color: _daysToneColor(days.tone),
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      SizedBox(height: Responsive.pad(context, 4)),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _period,
+                              days.text,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: textTheme.labelSmall?.copyWith(
                                 fontSize: 11.5,
-                                color: scheme.onSurfaceVariant.withValues(
-                                  alpha: 0.9,
-                                ),
-                                fontWeight: FontWeight.w500,
+                                color: daysColor,
+                                fontWeight: FontWeight.w700,
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
                                 ],
                               ),
                             ),
                           ),
-                          if (_membershipId.isNotEmpty) ...[
-                            const SizedBox(width: 8),
-                            Text(
-                              _membershipId,
-                              maxLines: 1,
-                              style: textTheme.labelSmall?.copyWith(
-                                fontSize: 11,
-                                color: scheme.onSurfaceVariant.withValues(
-                                  alpha: 0.75,
-                                ),
-                                fontWeight: FontWeight.w500,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ],
-                  ),
+                  ],
                 ),
-                SizedBox(width: Responsive.pad(context, 8)),
-                Icon(
-                  LucideIcons.chevronRight,
-                  size: Responsive.sp(context, 16),
-                  color: scheme.outline,
-                ),
-              ],
-            ),
+              ),
+              SizedBox(width: Responsive.pad(context, 6)),
+              Icon(
+                LucideIcons.chevronRight,
+                size: Responsive.sp(context, 17),
+                color: scheme.outline,
+              ),
+            ],
           ),
         ),
       ),
