@@ -1,20 +1,5 @@
-# secrets
-.env
-.env.*
-!.env.example
-*.local
-
-# deps / builds
 node_modules/
 dist/
+dev-dist/
 *.log
-
-# OS
-.DS_Store
-Thumbs.db
-
-# supabase local
-supabase/.temp
-supabase/.branches
-
 .vercel

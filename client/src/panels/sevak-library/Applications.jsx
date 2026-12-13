@@ -8,8 +8,9 @@ import {
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import {
-  statusLabel, PLAN_COLORS, isRenewalDue, daysUntil,
-  daysRemainingForRow, toLocalIso
+  PLAN_COLORS, isRenewalDue, daysUntil,
+  daysRemainingForRow, toLocalIso,
+  membershipStatus, membershipStatusMeta, payStatusMeta, MEMBERSHIP_STATUS_META, GRACE_DAYS
 } from './meta.js'
 import {
   exportApplicationsCsv, getPhotoUrls, sendPaymentReminder, verifyApplication,
@@ -23,6 +24,15 @@ import StatCard from './StatCard.jsx'
 
 const PAGE_SIZES = [10, 25, 50, 100]
 const DAY_MS = 86400000
+
+// Membership-status filter. "Active" is the default view on a fresh page load.
+const MEMBER_FILTERS = [
+  { key: 'all', label: 'All', dot: '#64748b', soft: '#f1f5f9', text: '#334155' },
+  { key: 'active', label: 'Active', ...MEMBERSHIP_STATUS_META.active },
+  { key: 'grace', label: 'Grace', ...MEMBERSHIP_STATUS_META.grace },
+  { key: 'inactive', label: 'Inactive', ...MEMBERSHIP_STATUS_META.inactive },
+  { key: 'pending', label: 'Pending', ...MEMBERSHIP_STATUS_META.pending }
+]
 
 // Share of the current membership period still left, for the days-remaining
 // meter. Null for anything that is not a live approved period.
@@ -49,6 +59,12 @@ export default function Applications({
     initialFilters.plan && initialFilters.plan !== 'ALL' ? [initialFilters.plan] : []
   )
   const [renewal, setRenewal] = useState(!!initialFilters.renewal)
+  const [memberState, setMemberState] = useState(() => {
+    if (initialFilters.state) return initialFilters.state
+    // A drill-through from the dashboard already targets a slice (status, date…),
+    // so show that slice in full; a normal page load starts on Active members.
+    return Object.keys(initialFilters).some((k) => initialFilters[k]) ? 'all' : 'active'
+  })
   const [from, setFrom] = useState(initialFilters.from || '')
   const [to, setTo] = useState(initialFilters.to || '')
   const [sortKey, setSortKey] = useState('created_at')
@@ -92,6 +108,15 @@ export default function Applications({
     const extra = Object.keys(planCounts).filter((p) => p !== 'ALL' && !known.includes(p))
     return [...known, ...extra]
   }, [planCounts])
+
+  const memberCounts = useMemo(() => {
+    const counts = { all: rows.length, active: 0, grace: 0, inactive: 0, pending: 0 }
+    rows.forEach((r) => {
+      const s = membershipStatus(r)
+      if (s && counts[s] != null) counts[s] += 1
+    })
+    return counts
+  }, [rows])
 
   // Moved from the removed Dashboard tab: totals + revenue for the CURRENT
   // time filter (from/to, same bounds the table uses). The delta badge compares
@@ -146,11 +171,7 @@ export default function Applications({
     }
     const thisMonth = paidInRange(monthKey(0), `${monthKey(0)}-31`)
 
-    const ongoing = rows.filter((r) => {
-      if (r.status !== 'APPROVED') return false
-      const d = daysUntil(r.end_date)
-      return d !== null && d >= 0
-    }).length
+    const ongoing = rows.filter((r) => membershipStatus(r) === 'active').length
     const expired = rows.filter((r) => {
       if (r.status !== 'APPROVED') return false
       const d = daysUntil(r.end_date)
@@ -186,6 +207,7 @@ export default function Applications({
       )
     }
     if (statuses.length) list = list.filter((r) => statuses.includes(r.status))
+    if (memberState !== 'all') list = list.filter((r) => membershipStatus(r) === memberState)
     if (plans.length) list = list.filter((r) => plans.includes(r.membership_type || 'Other'))
     if (renewal) list = list.filter((r) => isRenewalDue(r))
     if (from) list = list.filter((r) => (r.created_at || '').slice(0, 10) >= from)
@@ -199,7 +221,7 @@ export default function Applications({
       if (sortKey === 'membership_fee') return ((Number(a.membership_fee) || 0) - (Number(b.membership_fee) || 0)) * dir
       return String(av || '').localeCompare(String(bv || '')) * dir
     })
-  }, [rows, q, statuses, plans, renewal, from, to, sortKey, sortDir])
+  }, [rows, q, statuses, memberState, plans, renewal, from, to, sortKey, sortDir])
 
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const safePage = Math.min(page, pages)
@@ -220,7 +242,7 @@ export default function Applications({
 
   useEffect(() => {
     setPage(1)
-  }, [q, statuses, plans, renewal, from, to, pageSize])
+  }, [q, statuses, memberState, plans, renewal, from, to, pageSize])
 
   // Keep bulk selection scoped to the current view — never act on unseen rows.
   useEffect(() => {
@@ -228,7 +250,7 @@ export default function Applications({
     setMenuFor(null)
     setMenuConfirm(null)
     setBulkConfirm(false)
-  }, [q, statuses, plans, renewal, from, to, page, pageSize, sortKey, sortDir])
+  }, [q, statuses, memberState, plans, renewal, from, to, page, pageSize, sortKey, sortDir])
 
   useEffect(() => {
     const el = checkAllRef.current
@@ -294,6 +316,7 @@ export default function Applications({
   const clearFilters = () => {
     setQ('')
     setStatuses([])
+    setMemberState('active')
     setPlans([])
     setRenewal(false)
     setFrom('')
@@ -868,6 +891,7 @@ export default function Applications({
                             onClick={() => {
                               setAlertsOpen(false)
                               setStatuses([])
+                              setMemberState('all')
                               setRenewal(true)
                             }}
                           >
@@ -884,6 +908,7 @@ export default function Applications({
                         onClick={() => {
                           setAlertsOpen(false)
                           setRenewal(false)
+                          setMemberState('all')
                           setStatuses(['SUBMITTED'])
                         }}
                       >
@@ -903,6 +928,7 @@ export default function Applications({
                         onClick={() => {
                           setAlertsOpen(false)
                           setRenewal(false)
+                          setMemberState('all')
                           setStatuses(['PAYMENT_SUBMITTED'])
                         }}
                       >
@@ -998,6 +1024,7 @@ export default function Applications({
                   }
                   setStatuses([])
                   setPlans([])
+                  setMemberState('all')
                   setRenewal(true)
                 }}
                 title="Show memberships that need renewal"
@@ -1071,6 +1098,25 @@ export default function Applications({
             </button>
           </div>
 
+          <div className="member-filter-row">
+            <span className="member-filter-label">Membership</span>
+            <div className="status-chips" role="group" aria-label="Filter by membership status">
+              {MEMBER_FILTERS.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  className={`chip chip-status ${memberState === f.key ? 'active' : ''}`}
+                  style={{ '--cc': f.dot, '--csoft': f.soft, '--ctext': f.text }}
+                  onClick={() => setMemberState(f.key)}
+                  aria-pressed={memberState === f.key}
+                  title={`Show ${f.label === 'All' ? 'all' : f.label.toLowerCase()} memberships`}
+                >
+                  <i className="chip-dot" /> {f.label} <span>{memberCounts[f.key]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {selected.size > 0 && (
             <>
               <div className="bulk-bar">
@@ -1111,11 +1157,19 @@ export default function Applications({
             <div className="app-table-wrap">
               <div className="admin-empty-block app-empty">
                 <Inbox size={34} />
-                <p className="empty-title">No applications found</p>
-                <p className="empty-sub">Try changing your search or filters.</p>
-                {hasFilters && (
+                <p className="empty-title">
+                  {memberState === 'active' ? 'No active memberships' : 'No applications found'}
+                </p>
+                <p className="empty-sub">
+                  {memberState === 'active'
+                    ? 'Switch the membership filter to All to see other memberships.'
+                    : 'Try changing your search or filters.'}
+                </p>
+                {memberState === 'active' ? (
+                  <button className="btn-view" onClick={() => setMemberState('all')}>Show All Applications</button>
+                ) : hasFilters ? (
                   <button className="btn-view" onClick={clearFilters}>Clear Filters</button>
-                )}
+                ) : null}
               </div>
             </div>
           ) : (
@@ -1137,7 +1191,8 @@ export default function Applications({
                       <th><SortBtn label="Applicant" k="full_name" /></th>
                       <th className="col-plan"><SortBtn label="Plan" k="membership_type" /></th>
                       <th className="col-fee"><SortBtn label="Fee" k="membership_fee" /></th>
-                      <th>Status</th>
+                      <th className="col-pay"><SortBtn label="Pay Status" k="status" /></th>
+                      <th className="col-status">Status</th>
                       <th className="col-applied"><SortBtn label="Applied On" k="created_at" /></th>
                       <th><SortBtn label="Days Remaining" k="end_date" /></th>
                       <th className="col-expire">Expire On</th>
@@ -1149,6 +1204,8 @@ export default function Applications({
                       const dri = daysRemainingForRow(r)
                       const remainingPct = membershipRemainingPct(r, dri?.days)
                       const expired = r.status === 'APPROVED' && dri && dri.days < 0
+                      const pay = payStatusMeta(r.status)
+                      const mstat = membershipStatusMeta(r)
                       return (
                         <tr
                           key={r.id}
@@ -1189,9 +1246,24 @@ export default function Applications({
                             </span>
                           </td>
                           <td className="col-fee num-td">{formatINR(r.membership_fee)}</td>
-                          <td>
-                            <span className={`admin-badge ${r.status}`}>{statusLabel(r.status)}</span>
+                          <td className="col-pay">
+                            <span className={`admin-badge ${pay.cls}`}>{pay.label}</span>
                             {r.membership_id && <div className="mid mono">{r.membership_id}</div>}
+                          </td>
+                          <td className="col-status">
+                            {mstat ? (
+                              <span
+                                className="admin-badge"
+                                style={{ background: mstat.soft, color: mstat.text }}
+                                title={
+                                  mstat.key === 'grace'
+                                    ? `Expired within the last ${GRACE_DAYS} days`
+                                    : undefined
+                                }
+                              >
+                                {mstat.label}
+                              </span>
+                            ) : '—'}
                           </td>
                           <td className="date-cell col-applied">
                             {formatDate(r.created_at)}
@@ -1253,6 +1325,8 @@ export default function Applications({
                 {pageRows.map((r) => {
                   const dri = daysRemainingForRow(r)
                   const remainingPct = membershipRemainingPct(r, dri?.days)
+                  const pay = payStatusMeta(r.status)
+                  const mstat = membershipStatusMeta(r)
                   return (
                     <div
                       key={r.id}
@@ -1277,7 +1351,7 @@ export default function Applications({
                             )}
                           </span>
                         </div>
-                        <span className={`admin-badge ${r.status}`}>{statusLabel(r.status)}</span>
+                        <span className={`admin-badge ${pay.cls}`}>{pay.label}</span>
                       </div>
                       <div className="app-card-meta">
                         <span
@@ -1289,6 +1363,19 @@ export default function Applications({
                         <span className="mono">{formatINR(r.membership_fee)}</span>
                       </div>
                       <dl className="app-card-rows">
+                        <div>
+                          <dt>Status</dt>
+                          <dd>
+                            {mstat ? (
+                              <span
+                                className="admin-badge"
+                                style={{ background: mstat.soft, color: mstat.text }}
+                              >
+                                {mstat.label}
+                              </span>
+                            ) : '—'}
+                          </dd>
+                        </div>
                         <div>
                           <dt>Applied</dt>
                           <dd>{formatDate(r.created_at)}{formatTime(r.created_at) ? ` · ${formatTime(r.created_at)}` : ''}</dd>
