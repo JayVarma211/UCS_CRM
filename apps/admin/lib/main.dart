@@ -12,6 +12,7 @@ import 'pages/login_page.dart';
 import 'pages/onboarding_page.dart';
 import 'pages/requests_page.dart';
 import 'pages/admin_attendance_page.dart';
+import 'pages/library_page.dart';
 import 'pages/splash_page.dart';
 
 void main() async {
@@ -435,7 +436,7 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
-  int _maxTabIndex() => _isAdmin ? 1 : 0;
+  int _maxTabIndex() => _isAdmin ? 2 : 0;
 
   Future<void> _loadAnnouncement() async {
     final announcement = RemoteConfigService.instance.announcement;
@@ -468,7 +469,11 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final announcementVisible = _announcement != null;
     final children = _isAdmin
-        ? <Widget>[RequestsPage(), AdminAttendancePage(onLogout: widget.onLogout)]
+        ? <Widget>[
+            RequestsPage(),
+            AdminAttendancePage(onLogout: widget.onLogout),
+            LibraryPage(onLogout: widget.onLogout),
+          ]
         : <Widget>[const Center(child: Text('Admin access required'))];
     final navItems = <Widget>[
       if (_isAdmin) ...[
@@ -485,6 +490,13 @@ class _MainShellState extends State<MainShell> {
           label: 'Attendance',
           isActive: _currentIndex == 1,
           onTap: () => _switchTo(1),
+        ),
+        _NavItem(
+          icon: LucideIcons.library,
+          activeIcon: LucideIcons.library,
+          label: 'Library',
+          isActive: _currentIndex == 2,
+          onTap: () => _switchTo(2),
         ),
       ],
     ];
