@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  X, ShieldCheck, BadgeCheck, Mail, MessageCircle, Ban, Trash2, ExternalLink, Loader2, XCircle, Pencil, Check, ImagePlus, Copy, UserRound, Contact, Eye, RefreshCw, Download
+  X, ShieldCheck, Mail, MessageCircle, Ban, Trash2, ExternalLink, Loader2, XCircle, Pencil, Check, ImagePlus, Copy, UserRound, Contact, Eye, RefreshCw, Download
 } from 'lucide-react'
 import {
-  getPhotoUrls, getMailLog, rejectApplication, removeApplication, resendMembershipEmail, sendPaymentReminder,
-  updateApplication, verifyApplication, approveApplication, renewApplication, listPlans
+  getPhotoUrls, getMailLog, rejectApplication, removeApplication, sendPaymentReminder,
+  updateApplication, renewApplication, listPlans
 } from './api.js'
 import { pdfMemberDoc } from './MembershipFormDoc.jsx'
 import SignaturePad from './SignaturePad.jsx'
-import { statusLabel } from './meta.js'
+import { statusLabel, membershipStatus } from './meta.js'
 import { RenewalDate } from './DateTags.jsx'
 import { formatINR, formatDate, formatTime, computeEndDate, renewalPreview } from './formUtils.js'
 import { MEMBERSHIP_PRICES, INDIA_STATES } from './formConfig.js'
 import { validateField, validateIdentityDocument } from './validate.js'
 import { useToast } from './toast.jsx'
+import VerifyPaymentDialog from './VerifyPaymentDialog.jsx'
 
 const steps = ['SUBMITTED', 'PAYMENT_SUBMITTED', 'VERIFIED', 'APPROVED']
 const stepLabel = {
@@ -158,6 +159,7 @@ export default function ApplicationDetail({ row, onClose, refresh, startEditOnOp
   const [logTick, setLogTick] = useState(0)
   const [copiedRef, setCopiedRef] = useState(false)
   const [preview, setPreview] = useState(null)
+  const [verifyOpen, setVerifyOpen] = useState(false)
   const [planPrices, setPlanPrices] = useState(MEMBERSHIP_PRICES)
   const baseUpdatedAt = useRef(null)
   const previewUrls = useRef({ passport: null, identity: null })
@@ -381,47 +383,6 @@ export default function ApplicationDetail({ row, onClose, refresh, startEditOnOp
     setBusy('')
   }
 
-  const verify = async () => {
-    setBusy('verify')
-    try {
-      await verifyApplication(row.id)
-      toast('Payment verified.')
-      refresh()
-      onClose()
-    } catch (e) {
-      toast(e.message, 'error')
-    }
-    setBusy('')
-  }
-
-  const approve = async () => {
-    setBusy('approve')
-    let membershipId
-    try {
-      const data = await approveApplication(row.id)
-      membershipId = data && data.membership_id
-    } catch (e) {
-      toast(e.message, 'error')
-      setBusy('')
-      return
-    }
-    setBusy('')
-    toast(membershipId ? `Membership ${membershipId} issued.` : 'Membership issued.')
-    refresh()
-    onClose()
-    try {
-      const res = await resendMembershipEmail(row.id)
-      setLogTick((t) => t + 1)
-      if (res && res.sent) {
-        toast('Membership email sent.')
-      } else {
-        toast(`Membership issued, but email not sent: ${(res && res.error) || 'unknown error'}`, 'error')
-      }
-    } catch (e) {
-      toast(`Membership issued, but email failed: ${e.message}`, 'error')
-    }
-  }
-
   const sendReminder = async () => {
     setBusy('reminder')
     try {
@@ -465,9 +426,6 @@ export default function ApplicationDetail({ row, onClose, refresh, startEditOnOp
     .join('\n')
   const encoded = encodeURIComponent(messageText)
   const waUrl = waNumber ? `https://wa.me/${waNumber}?text=${encoded}` : ''
-  const mailUrl = `mailto:${row.email}?subject=${encodeURIComponent(
-    `Sevak Library Membership - ${row.membership_id || row.ref}`
-  )}&body=${encoded}`
 
   const doRenew = async () => {
     const txn = String(renewTxn || '').trim()
@@ -534,7 +492,8 @@ export default function ApplicationDetail({ row, onClose, refresh, startEditOnOp
   const initial = (row.full_name || '?').trim().charAt(0).toUpperCase()
   const heroMeta = [d.category, d.educationalQualification].filter(Boolean).join(' · ')
   const phone = m.length === 10 ? `+91 ${m.slice(0, 5)} ${m.slice(5)}` : row.mobile || ''
-  const paid = !!row.transaction_id || row.status === 'VERIFIED' || row.status === 'APPROVED'
+  const membershipExpired = membershipStatus(row) === 'inactive'
+  const paid = !membershipExpired && (!!row.transaction_id || row.status === 'VERIFIED' || row.status === 'APPROVED')
   const renewP = row.status === 'APPROVED' ? renewalPreview(row) : null
   const renewalCount = Number(row.renewal_count) || 0
   const renewalHist = Array.isArray(row.renewal_payments) ? row.renewal_payments.slice().reverse() : []
@@ -715,9 +674,16 @@ export default function ApplicationDetail({ row, onClose, refresh, startEditOnOp
 
               <Section title="Membership & Payment">
                 <FieldRow label="Plan">{row.membership_type}</FieldRow>
-                <FieldRow label="Fee">{formatINR(row.membership_fee)}</FieldRow>
+                <FieldRow label="Fee">
+                  {formatINR(row.membership_fee)}
+                  {Number(row.discount_amount) > 0 && (
+                    <span className="fee-discount-inline">
+                      {' '}· {formatINR(row.discount_amount)} discount
+                    </span>
+                  )}
+                </FieldRow>
                 <FieldRow label="Payment">
-                  <span className={`pay-pill ${paid ? 'paid' : 'pending'}`}><i />{paid ? 'Paid' : 'Pending'}</span>
+                  <span className={`pay-pill ${membershipExpired ? 'unpaid' : paid ? 'paid' : 'pending'}`}><i />{membershipExpired ? 'Unpaid' : paid ? 'Paid' : 'Pending'}</span>
                 </FieldRow>
                 <FieldRow label="Payment ref">
                   {row.payment_ref ? (
@@ -893,13 +859,8 @@ export default function ApplicationDetail({ row, onClose, refresh, startEditOnOp
                 <Pencil size={15} /> Edit
               </button>
               {row.status === 'PAYMENT_SUBMITTED' && (
-                <button className="btn-act verify" onClick={verify} disabled={!!busy}>
-                  {busy === 'verify' ? <Loader2 size={15} className="spin" /> : <ShieldCheck size={15} />} Verify transaction
-                </button>
-              )}
-              {(row.status === 'SUBMITTED' || row.status === 'VERIFIED' || row.status === 'PAYMENT_SUBMITTED') && (
-                <button className="btn-act approve" onClick={approve} disabled={!!busy}>
-                  {busy === 'approve' ? <Loader2 size={15} className="spin" /> : <BadgeCheck size={15} />} Approve & send email
+                <button className="btn-act verify" onClick={() => setVerifyOpen(true)} disabled={!!busy}>
+                  <ShieldCheck size={15} /> Verify transaction
                 </button>
               )}
               {row.status === 'SUBMITTED' && (
@@ -917,9 +878,6 @@ export default function ApplicationDetail({ row, onClose, refresh, startEditOnOp
                   </button>
                   <a className="btn-act whatsapp" href={waUrl} target="_blank" rel="noreferrer">
                     <MessageCircle size={15} /> WhatsApp
-                  </a>
-                  <a className="btn-act email" href={mailUrl}>
-                    <Mail size={15} /> Email
                   </a>
                 </>
               )}
@@ -1039,6 +997,18 @@ export default function ApplicationDetail({ row, onClose, refresh, startEditOnOp
           </div>
         )}
       </div>
+
+      {verifyOpen && (
+        <VerifyPaymentDialog
+          row={row}
+          onClose={() => setVerifyOpen(false)}
+          onDone={() => {
+            setVerifyOpen(false)
+            refresh()
+            onClose()
+          }}
+        />
+      )}
 
       {preview && (
         <div

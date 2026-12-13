@@ -21,7 +21,7 @@ const MONTHS = {
   jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
 }
 
-function norm(s) {
+export function norm(s) {
   return String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.]+$/, '')
 }
 
@@ -43,7 +43,7 @@ function buildISO(y, m, d) {
   return `${y}-${pad(m)}-${pad(d)}`
 }
 
-function parseDateValue(value) {
+export function parseDateValue(value) {
   if (value == null || value === '') return { iso: '', err: '' }
   if (value instanceof Date) return { iso: toISO(value), err: '' }
   if (typeof value === 'number') {
@@ -74,13 +74,13 @@ function parseDateValue(value) {
   return { iso: '', err: `Could not parse date "${s}".` }
 }
 
-function cleanMobile(raw) {
+export function cleanMobile(raw) {
   const digits = String(raw == null ? '' : raw).replace(/\D/g, '')
   if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2)
   return digits
 }
 
-function cleanNumber(raw) {
+export function cleanNumber(raw) {
   const s = String(raw == null ? '' : raw).replace(/[^0-9.]/g, '')
   if (!s) return null
   const n = Number(s)

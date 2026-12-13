@@ -102,7 +102,7 @@ export const remove = async (req, res, next) => {
 
 export const verify = async (req, res, next) => {
   try {
-    res.json({ success: true, data: await applicationService.verifyPayment(req.params.id) })
+    res.json({ success: true, data: await applicationService.verifyPayment(req.params.id, { discountAmount: req.body?.discountAmount }) })
   } catch (err) {
     next(err)
   }

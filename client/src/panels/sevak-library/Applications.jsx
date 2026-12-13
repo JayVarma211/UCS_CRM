@@ -3,35 +3,39 @@ import {
   Search, Download, ChevronLeft, ChevronRight, ArrowUpDown, Inbox, FileText, Loader2,
   RefreshCw, Copy, MoreVertical, Eye, Pencil, ShieldCheck,
   BadgeCheck, Mail, Ban, Trash2, Tag, ChevronDown, Clock, Users, IndianRupee,
-  Bell, AlertTriangle, CircleCheck, CalendarDays, MessageCircle
+  CalendarDays, MessageCircle
 } from 'lucide-react'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import {
   PLAN_COLORS, isRenewalDue, daysUntil,
   daysRemainingForRow, toLocalIso,
-  membershipStatus, membershipStatusMeta, payStatusMeta, MEMBERSHIP_STATUS_META, GRACE_DAYS
+  membershipStatus, membershipStatusMeta, payStatusMeta, MEMBERSHIP_STATUS_META
 } from './meta.js'
 import {
-  exportApplicationsCsv, getPhotoUrls, sendPaymentReminder, verifyApplication,
-  approveApplication, rejectApplication, removeApplication, resendMembershipEmail,
+  exportApplicationsCsv, getPhotoUrls, sendPaymentReminder,
+  rejectApplication, removeApplication,
   renewApplication, sendApplicationWhatsApp
 } from './api.js'
 import { pdfMemberDoc } from './MembershipFormDoc.jsx'
-import { formatINR, formatDate, formatTime, computeEndDate, renewalPreview } from './formUtils.js'
+import { formatINR, formatDate, computeEndDate, renewalPreview } from './formUtils.js'
 import { useToast } from './toast.jsx'
 import StatCard from './StatCard.jsx'
+import VerifyPaymentDialog from './VerifyPaymentDialog.jsx'
 
 const PAGE_SIZES = [10, 25, 50, 100]
 const DAY_MS = 86400000
 
+// Row order for the All-members view: pending applications first, then live
+// memberships, then expired ones (rejected rows stay at the bottom).
+const MEMBER_BUCKET_ORDER = { pending: 0, active: 1, inactive: 2 }
+
 // Membership-status filter. "Active" is the default view on a fresh page load.
 const MEMBER_FILTERS = [
   { key: 'all', label: 'All', dot: '#64748b', soft: '#f1f5f9', text: '#334155' },
+  { key: 'pending', label: 'Pending', ...MEMBERSHIP_STATUS_META.pending },
   { key: 'active', label: 'Active', ...MEMBERSHIP_STATUS_META.active },
-  { key: 'grace', label: 'Grace', ...MEMBERSHIP_STATUS_META.grace },
-  { key: 'inactive', label: 'Inactive', ...MEMBERSHIP_STATUS_META.inactive },
-  { key: 'pending', label: 'Pending', ...MEMBERSHIP_STATUS_META.pending }
+  { key: 'inactive', label: 'Inactive', ...MEMBERSHIP_STATUS_META.inactive }
 ]
 
 // Share of the current membership period still left, for the days-remaining
@@ -48,7 +52,7 @@ function membershipRemainingPct(row, days) {
 }
 
 export default function Applications({
-  rows, loading = false, onOpen, initialFilters = {}, onRefresh, refreshing = false, refresh
+  rows, loading = false, onOpen, initialFilters = {}, refresh
 }) {
   const toast = useToast()
   const [q, setQ] = useState(initialFilters.q || '')
@@ -62,8 +66,8 @@ export default function Applications({
   const [memberState, setMemberState] = useState(() => {
     if (initialFilters.state) return initialFilters.state
     // A drill-through from the dashboard already targets a slice (status, date…),
-    // so show that slice in full; a normal page load starts on Active members.
-    return Object.keys(initialFilters).some((k) => initialFilters[k]) ? 'all' : 'active'
+    // so show that slice in full; a normal page load starts on All members.
+    return 'all'
   })
   const [from, setFrom] = useState(initialFilters.from || '')
   const [to, setTo] = useState(initialFilters.to || '')
@@ -72,10 +76,10 @@ export default function Applications({
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [pdfBusy, setPdfBusy] = useState(false)
+  const [verifyRow, setVerifyRow] = useState(null)
 
   const [selected, setSelected] = useState(() => new Set())
   const [openSel, setOpenSel] = useState('')
-  const [alertsOpen, setAlertsOpen] = useState(false)
   const [menuFor, setMenuFor] = useState(null)
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 })
   const [menuConfirm, setMenuConfirm] = useState(null)
@@ -83,13 +87,11 @@ export default function Applications({
   const [renewFee, setRenewFee] = useState('')
   const [renewTxn, setRenewTxn] = useState('')
   const [renewFrom, setRenewFrom] = useState('')
-  const [approveEmail, setApproveEmail] = useState(true)
   const [actionBusy, setActionBusy] = useState('')
   const [bulkConfirm, setBulkConfirm] = useState(false)
 
   const menuRef = useRef(null)
   const selRef = useRef(null)
-  const alertsRef = useRef(null)
   const checkAllRef = useRef(null)
 
   const planCounts = useMemo(() => {
@@ -110,7 +112,7 @@ export default function Applications({
   }, [planCounts])
 
   const memberCounts = useMemo(() => {
-    const counts = { all: rows.length, active: 0, grace: 0, inactive: 0, pending: 0 }
+    const counts = { all: rows.length, active: 0, inactive: 0, pending: 0 }
     rows.forEach((r) => {
       const s = membershipStatus(r)
       if (s && counts[s] != null) counts[s] += 1
@@ -183,19 +185,6 @@ export default function Applications({
     }
   }, [rows, from, to])
 
-  // Bell-icon alerts: renewals due (expiring soon / overdue / expired) + queued work.
-  const alertsData = useMemo(() => {
-    const due = rows
-      .filter((r) => isRenewalDue(r))
-      .map((r) => ({ row: r, days: daysUntil(r.end_date) }))
-      .sort((a, b) => (a.days ?? 0) - (b.days ?? 0))
-    const expired = due.filter((a) => a.days < 0).length
-    const soon = due.length - expired
-    const pending = rows.filter((r) => r.status === 'SUBMITTED').length
-    const awaiting = rows.filter((r) => r.status === 'PAYMENT_SUBMITTED').length
-    return { due, expired, soon, pending, awaiting, total: due.length + pending + awaiting }
-  }, [rows])
-
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase()
     let list = rows
@@ -215,6 +204,11 @@ export default function Applications({
 
     const dir = sortDir === 'asc' ? 1 : -1
     return [...list].sort((a, b) => {
+      if (memberState === 'all') {
+        const ao = MEMBER_BUCKET_ORDER[membershipStatus(a)] ?? 3
+        const bo = MEMBER_BUCKET_ORDER[membershipStatus(b)] ?? 3
+        if (ao !== bo) return ao - bo
+      }
       const av = a[sortKey]
       const bv = b[sortKey]
       if (sortKey === 'created_at') return (new Date(a.created_at) - new Date(b.created_at)) * dir
@@ -269,16 +263,7 @@ export default function Applications({
     return () => document.removeEventListener('mousedown', onDown)
   }, [openSel])
 
-  // Close the alerts popover on outside click.
-  useEffect(() => {
-    if (!alertsOpen) return
-    const onDown = (e) => {
-      if (alertsRef.current && !alertsRef.current.contains(e.target)) setAlertsOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [alertsOpen])
-
+  // Close the row action menu on outside click.
   useEffect(() => {
     if (!menuFor) return
     const onDown = (e) => {
@@ -300,23 +285,22 @@ export default function Applications({
   }, [menuFor])
 
   useEffect(() => {
-    if (!menuFor && !openSel && !alertsOpen) return
+    if (!menuFor && !openSel) return
     const onKey = (e) => {
       if (e.key === 'Escape') {
         setMenuFor(null)
         setMenuConfirm(null)
         setOpenSel('')
-        setAlertsOpen(false)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [menuFor, openSel, alertsOpen])
+  }, [menuFor, openSel])
 
   const clearFilters = () => {
     setQ('')
     setStatuses([])
-    setMemberState('active')
+    setMemberState('all')
     setPlans([])
     setRenewal(false)
     setFrom('')
@@ -330,6 +314,8 @@ export default function Applications({
 
   const planLabel =
     plans.length === 0 ? 'All plans' : plans.length === 1 ? plans[0] : `${plans.length} plans`
+  const memberFilter = MEMBER_FILTERS.find((f) => f.key === memberState) || MEMBER_FILTERS[0]
+  const memberFilterLabel = memberState === 'all' ? 'All members' : memberFilter.label
   const dateLabel =
     from && to
       ? `${formatDate(from)} → ${formatDate(to)}`
@@ -417,11 +403,11 @@ export default function Applications({
   }
 
   const menuItemCount = (r) => {
-    let n = 3 // view, edit, delete
+    let n = 4 // view, edit, copy, delete
     if (r.status === 'SUBMITTED') n += 2 // reminder + reject
     if (r.status === 'PAYMENT_SUBMITTED') n += 2 // verify + reject
-    if (r.status === 'VERIFIED') n += 2 // approve + reject
-    if (r.status === 'APPROVED') n += 1 // resend
+    if (r.status === 'VERIFIED') n += 1 // reject
+    if (r.status === 'APPROVED') n += 2 // whatsapp + renew
     return n
   }
 
@@ -451,41 +437,9 @@ export default function Applications({
     setActionBusy('')
   }
 
-  const doVerify = async (r) => {
-    setActionBusy('verify')
-    try {
-      await verifyApplication(r.id)
-      toast('Payment verified.')
-      closeMenu()
-      if (refresh) refresh()
-    } catch (e) {
-      toast(e.message, 'error')
-    }
-    setActionBusy('')
-  }
-
-  const doApprove = async (r) => {
-    setActionBusy('approve')
-    try {
-      const data = await approveApplication(r.id)
-      toast(data && data.membership_id ? `Membership ${data.membership_id} issued.` : 'Membership issued.')
-      closeMenu()
-    } catch (e) {
-      toast(e.message, 'error')
-      setActionBusy('')
-      return
-    }
-    setActionBusy('')
-    if (refresh) refresh()
-    if (approveEmail) {
-      try {
-        const res = await resendMembershipEmail(r.id)
-        if (res && res.sent) toast('Membership email sent.')
-        else toast(`Membership issued, but email not sent: ${(res && res.error) || 'unknown error'}`, 'error')
-      } catch (e) {
-        toast(`Membership issued, but email failed: ${e.message}`, 'error')
-      }
-    }
+  const doVerify = (r) => {
+    closeMenu()
+    setVerifyRow(r)
   }
 
   const doRenew = async (r) => {
@@ -539,18 +493,6 @@ export default function Applications({
       toast('Application deleted.')
       closeMenu()
       if (refresh) refresh()
-    } catch (e) {
-      toast(e.message, 'error')
-    }
-    setActionBusy('')
-  }
-
-  const doResend = async (r) => {
-    setActionBusy('resend')
-    try {
-      const res = await resendMembershipEmail(r.id)
-      if (res && res.sent) toast('Membership email sent.')
-      else toast(`Email not sent: ${(res && res.error) || 'unknown error'}`, 'error')
     } catch (e) {
       toast(e.message, 'error')
     }
@@ -631,30 +573,6 @@ export default function Applications({
   const renderRowMenu = (r) => {
     const menuStyle = { top: menuPos.top, left: menuPos.left }
     if (menuConfirm && menuConfirm.row.id === r.id) {
-      if (menuConfirm.type === 'approve') {
-        return (
-          <div className="row-menu row-menu-box" style={menuStyle}>
-            <strong>Approve Application?</strong>
-            <div className="menu-kv"><span>Applicant</span><b>{r.full_name}</b></div>
-            <div className="menu-kv"><span>Plan</span><b>{r.membership_type || '—'}</b></div>
-            <div className="menu-kv"><span>Fee</span><b>{formatINR(r.membership_fee)}</b></div>
-            <label className="menu-check">
-              <input
-                type="checkbox"
-                checked={approveEmail}
-                onChange={(e) => setApproveEmail(e.target.checked)}
-              />
-              Send approval email
-            </label>
-            <div className="menu-btns">
-              <button className="btn-mini" onClick={() => setMenuConfirm(null)} disabled={!!actionBusy}>Cancel</button>
-              <button className="btn-mini approve" onClick={() => doApprove(r)} disabled={!!actionBusy}>
-                {actionBusy === 'approve' ? <Loader2 size={13} className="spin" /> : <BadgeCheck size={13} />} Approve
-              </button>
-            </div>
-          </div>
-        )
-      }
       if (menuConfirm.type === 'renew') {
         const p = renewalPreview(r)
         const txnOk = !!String(renewTxn || '').trim()
@@ -767,18 +685,9 @@ export default function Applications({
     if (r.status === 'PAYMENT_SUBMITTED') {
       items.push({ key: 'verify', label: 'Verify application', icon: <ShieldCheck size={14} />, onClick: () => doVerify(r) })
     }
-    if (r.status === 'VERIFIED') {
-      items.push({
-        key: 'approve',
-        label: 'Approve & send email',
-        icon: <BadgeCheck size={14} />,
-        onClick: () => { setRejectReason(''); setApproveEmail(true); setMenuConfirm({ type: 'approve', row: r }) }
-      })
-    }
     if (r.status === 'APPROVED') {
       items.push({ key: 'whatsapp', label: 'Send WhatsApp reminder', icon: <MessageCircle size={14} />, onClick: () => doWhatsApp(r) })
       items.push({ key: 'renew', label: 'Renew membership', icon: <RefreshCw size={14} />, onClick: () => { setRenewFee(r.membership_fee != null ? String(r.membership_fee) : ''); setRenewTxn(''); setRenewFrom((renewalPreview(r) || {}).from || ''); setMenuConfirm({ type: 'renew', row: r }) } })
-      items.push({ key: 'resend', label: 'Resend approval email', icon: <Mail size={14} />, onClick: () => doResend(r) })
     }
     if (['SUBMITTED', 'PAYMENT_SUBMITTED', 'VERIFIED'].includes(r.status)) {
       items.push({
@@ -825,139 +734,6 @@ export default function Applications({
 
   return (
     <div className="admin-view">
-      <div className="admin-view-head">
-        <div>
-          <h2 className="view-title-spec">Applications</h2>
-          <p className="admin-sub">Manage membership applications and verification</p>
-        </div>
-        <div className="admin-view-head-btns">
-          <div className="alerts-wrap" ref={alertsRef}>
-            <button
-              type="button"
-              className={`bell-btn ${alertsOpen ? 'active' : ''}`}
-              onClick={() => setAlertsOpen((o) => !o)}
-              title="Alerts"
-              aria-label="Alerts"
-            >
-              <Bell size={16} />
-              {alertsData.total > 0 && <span className="bell-badge">{alertsData.total}</span>}
-            </button>
-
-            {alertsOpen && (
-              <div className="alerts-pop">
-                <div className="alerts-head">
-                  <strong><Bell size={14} /> Alerts</strong>
-                  <small>{alertsData.total} need attention</small>
-                </div>
-
-                {alertsData.total === 0 ? (
-                  <div className="alerts-empty">
-                    <CircleCheck size={18} /> Nothing needs attention.
-                  </div>
-                ) : (
-                  <>
-                    {alertsData.due.length > 0 && (
-                      <>
-                        <div className="alerts-sec">
-                          <AlertTriangle size={13} /> Renewals due
-                          <em>{alertsData.due.length}</em>
-                        </div>
-                        {alertsData.due.slice(0, 6).map(({ row, days }) => (
-                          <button
-                            key={row.id}
-                            type="button"
-                            className="alert-row"
-                            onClick={() => { setAlertsOpen(false); openApp(row) }}
-                          >
-                            <span className={`alert-dot ${days < 0 ? 'red' : 'amber'}`} />
-                            <span className="alert-main">
-                              <strong>{row.full_name || '—'}</strong>
-                              <small>
-                                {row.ref} ·{' '}
-                                {days < 0
-                                  ? `Expired ${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'} ago`
-                                  : days === 0
-                                    ? 'Expires today'
-                                    : `Due in ${days} day${days === 1 ? '' : 's'}`}
-                              </small>
-                            </span>
-                            <ChevronRight size={14} />
-                          </button>
-                        ))}
-                        {alertsData.due.length > 6 && (
-                          <button
-                            type="button"
-                            className="alerts-all"
-                            onClick={() => {
-                              setAlertsOpen(false)
-                              setStatuses([])
-                              setMemberState('all')
-                              setRenewal(true)
-                            }}
-                          >
-                            View all {alertsData.due.length} renewals due <ChevronRight size={13} />
-                          </button>
-                        )}
-                      </>
-                    )}
-
-                    {alertsData.pending > 0 && (
-                      <button
-                        type="button"
-                        className="alert-row"
-                        onClick={() => {
-                          setAlertsOpen(false)
-                          setRenewal(false)
-                          setMemberState('all')
-                          setStatuses(['SUBMITTED'])
-                        }}
-                      >
-                        <span className="alert-dot amber" />
-                        <span className="alert-main">
-                          <strong>{alertsData.pending} payment pending</strong>
-                          <small>Collect fees before approving members</small>
-                        </span>
-                        <ChevronRight size={14} />
-                      </button>
-                    )}
-
-                    {alertsData.awaiting > 0 && (
-                      <button
-                        type="button"
-                        className="alert-row"
-                        onClick={() => {
-                          setAlertsOpen(false)
-                          setRenewal(false)
-                          setMemberState('all')
-                          setStatuses(['PAYMENT_SUBMITTED'])
-                        }}
-                      >
-                        <span className="alert-dot blue" />
-                        <span className="alert-main">
-                          <strong>{alertsData.awaiting} awaiting verification</strong>
-                          <small>Verify submitted transactions</small>
-                        </span>
-                        <ChevronRight size={14} />
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* <button
-            className="btn-export btn-export-pdf"
-            onClick={printPdf}
-            disabled={pdfBusy || filtered.filter((r) => r.status === 'APPROVED').length === 0}
-          >
-            {pdfBusy ? <Loader2 size={15} className="spin" /> : <FileText size={15} />} Print approved PDF
-          </button> */}
-          <button className="btn-export" onClick={() => exportRows(filtered, 'applications')} disabled={filtered.length === 0}>
-            <Download size={15} /> Export CSV
-          </button>
-        </div>
-      </div>
 
       {loading ? (
         <div className="app-table-wrap">
@@ -1012,29 +788,35 @@ export default function Applications({
               />
             </div>
 
-            {alertsData.due.length > 0 && (
+            <div className="sel-group" ref={selRef}>
+            <div className="sel-wrap">
               <button
                 type="button"
-                className={`renew-chip ${renewal ? 'active' : ''}`}
-                onClick={() => {
-                  setPage(1)
-                  if (renewal) {
-                    setRenewal(false)
-                    return
-                  }
-                  setStatuses([])
-                  setPlans([])
-                  setMemberState('all')
-                  setRenewal(true)
-                }}
-                title="Show memberships that need renewal"
+                className={`sel-btn ${memberState !== 'all' ? 'active' : ''}`}
+                onClick={() => setOpenSel(openSel === 'member' ? '' : 'member')}
               >
-                <Clock size={14} />
-                {alertsData.due.length} renewal{alertsData.due.length === 1 ? '' : 's'} due
+                <Users size={14} /> {memberFilterLabel} <ChevronDown size={14} />
               </button>
-            )}
+              {openSel === 'member' && (
+                <div className="sel-pop">
+                  {MEMBER_FILTERS.map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      className={`sel-item ${memberState === f.key ? 'active' : ''}`}
+                      onClick={() => {
+                        setMemberState(f.key)
+                        setOpenSel('')
+                      }}
+                    >
+                      <i className="sel-dot" style={{ background: f.dot }} />
+                      {f.label} <span>{memberCounts[f.key]}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
-            <div className="sel-group" ref={selRef}>
             <div className="sel-wrap">
               <button
                 type="button"
@@ -1093,28 +875,9 @@ export default function Applications({
             </div>
             </div>
 
-            <button type="button" className="btn-filter" onClick={onRefresh} disabled={refreshing || !onRefresh}>
-              <RefreshCw size={15} className={refreshing ? 'spin' : ''} /> Refresh
+            <button className="btn-export" onClick={() => exportRows(filtered, 'applications')} disabled={filtered.length === 0}>
+              <Download size={15} /> Export CSV
             </button>
-          </div>
-
-          <div className="member-filter-row">
-            <span className="member-filter-label">Membership</span>
-            <div className="status-chips" role="group" aria-label="Filter by membership status">
-              {MEMBER_FILTERS.map((f) => (
-                <button
-                  key={f.key}
-                  type="button"
-                  className={`chip chip-status ${memberState === f.key ? 'active' : ''}`}
-                  style={{ '--cc': f.dot, '--csoft': f.soft, '--ctext': f.text }}
-                  onClick={() => setMemberState(f.key)}
-                  aria-pressed={memberState === f.key}
-                  title={`Show ${f.label === 'All' ? 'all' : f.label.toLowerCase()} memberships`}
-                >
-                  <i className="chip-dot" /> {f.label} <span>{memberCounts[f.key]}</span>
-                </button>
-              ))}
-            </div>
           </div>
 
           {selected.size > 0 && (
@@ -1193,7 +956,7 @@ export default function Applications({
                       <th className="col-fee"><SortBtn label="Fee" k="membership_fee" /></th>
                       <th className="col-pay"><SortBtn label="Pay Status" k="status" /></th>
                       <th className="col-status">Status</th>
-                      <th className="col-applied"><SortBtn label="Applied On" k="created_at" /></th>
+                      <th className="col-applied"><SortBtn label="Start Date" k="start_date" /></th>
                       <th><SortBtn label="Days Remaining" k="end_date" /></th>
                       <th className="col-expire">Expire On</th>
                       <th className="col-actions">Actions</th>
@@ -1204,8 +967,8 @@ export default function Applications({
                       const dri = daysRemainingForRow(r)
                       const remainingPct = membershipRemainingPct(r, dri?.days)
                       const expired = r.status === 'APPROVED' && dri && dri.days < 0
-                      const pay = payStatusMeta(r.status)
                       const mstat = membershipStatusMeta(r)
+                      const pay = payStatusMeta(r.status, mstat?.key)
                       return (
                         <tr
                           key={r.id}
@@ -1245,29 +1008,46 @@ export default function Applications({
                               {r.membership_type || '—'}
                             </span>
                           </td>
-                          <td className="col-fee num-td">{formatINR(r.membership_fee)}</td>
+                          <td className="col-fee num-td">
+                            {formatINR(r.membership_fee)}
+                            {Number(r.discount_amount) > 0 && (
+                              <small
+                                className="fee-discount"
+                                title={`${formatINR((Number(r.membership_fee) || 0) + (Number(r.discount_amount) || 0))} actual fee`}
+                              >
+                                {formatINR(r.discount_amount)} off
+                              </small>
+                            )}
+                          </td>
                           <td className="col-pay">
-                            <span className={`admin-badge ${pay.cls}`}>{pay.label}</span>
-                            {r.membership_id && <div className="mid mono">{r.membership_id}</div>}
+                            {r.status === 'PAYMENT_SUBMITTED' ? (
+                              <button
+                                type="button"
+                                className={`admin-badge pay-badge-btn ${pay.cls}`}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setVerifyRow(r)
+                                }}
+                                title="Verify payment and apply a discount"
+                              >
+                                {pay.label}
+                              </button>
+                            ) : (
+                              <span className={`admin-badge ${pay.cls}`}>{pay.label}</span>
+                            )}
                           </td>
                           <td className="col-status">
                             {mstat ? (
                               <span
                                 className="admin-badge"
                                 style={{ background: mstat.soft, color: mstat.text }}
-                                title={
-                                  mstat.key === 'grace'
-                                    ? `Expired within the last ${GRACE_DAYS} days`
-                                    : undefined
-                                }
                               >
                                 {mstat.label}
                               </span>
                             ) : '—'}
                           </td>
                           <td className="date-cell col-applied">
-                            {formatDate(r.created_at)}
-                            <small>{formatTime(r.created_at)}</small>
+                            {r.start_date ? formatDate(r.start_date) : '—'}
                           </td>
                           <td>
                             {dri ? (
@@ -1325,8 +1105,8 @@ export default function Applications({
                 {pageRows.map((r) => {
                   const dri = daysRemainingForRow(r)
                   const remainingPct = membershipRemainingPct(r, dri?.days)
-                  const pay = payStatusMeta(r.status)
                   const mstat = membershipStatusMeta(r)
+                  const pay = payStatusMeta(r.status, mstat?.key)
                   return (
                     <div
                       key={r.id}
@@ -1351,7 +1131,21 @@ export default function Applications({
                             )}
                           </span>
                         </div>
-                        <span className={`admin-badge ${pay.cls}`}>{pay.label}</span>
+                        {r.status === 'PAYMENT_SUBMITTED' ? (
+                          <button
+                            type="button"
+                            className={`admin-badge pay-badge-btn ${pay.cls}`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setVerifyRow(r)
+                            }}
+                            title="Verify payment and apply a discount"
+                          >
+                            {pay.label}
+                          </button>
+                        ) : (
+                          <span className={`admin-badge ${pay.cls}`}>{pay.label}</span>
+                        )}
                       </div>
                       <div className="app-card-meta">
                         <span
@@ -1360,7 +1154,12 @@ export default function Applications({
                         >
                           {r.membership_type || '—'}
                         </span>
-                        <span className="mono">{formatINR(r.membership_fee)}</span>
+                        <span className="mono app-card-fee">
+                          {formatINR(r.membership_fee)}
+                          {Number(r.discount_amount) > 0 && (
+                            <small>{formatINR(r.discount_amount)} off</small>
+                          )}
+                        </span>
                       </div>
                       <dl className="app-card-rows">
                         <div>
@@ -1377,8 +1176,8 @@ export default function Applications({
                           </dd>
                         </div>
                         <div>
-                          <dt>Applied</dt>
-                          <dd>{formatDate(r.created_at)}{formatTime(r.created_at) ? ` · ${formatTime(r.created_at)}` : ''}</dd>
+                          <dt>Start date</dt>
+                          <dd>{r.start_date ? formatDate(r.start_date) : '—'}</dd>
                         </div>
                         <div>
                           <dt>Remaining</dt>
@@ -1467,6 +1266,17 @@ export default function Applications({
             </div>
           )}
         </>
+      )}
+
+      {verifyRow && (
+        <VerifyPaymentDialog
+          row={verifyRow}
+          onClose={() => setVerifyRow(null)}
+          onDone={() => {
+            setVerifyRow(null)
+            if (refresh) refresh()
+          }}
+        />
       )}
     </div>
   )

@@ -26,6 +26,250 @@
   padding: 3px 9px;
 }
 
+/* An expired (inactive) membership is unpaid again, not "Paid". */
+.panel-sevak .admin-badge.UNPAID {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.panel-sevak .pay-pill.unpaid {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+/* Payment status that opens the verification / discount dialog. */
+.panel-sevak .pay-badge-btn {
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  transition: filter 0.15s;
+}
+
+.panel-sevak .pay-badge-btn:hover {
+  filter: brightness(0.96);
+}
+
+.panel-sevak .pay-badge-btn:focus-visible {
+  outline: 2px solid #0369a1;
+  outline-offset: 2px;
+}
+
+/* Discount note under the net fee in the table and mobile cards. */
+.panel-sevak .fee-discount {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #15803d;
+}
+
+.panel-sevak .app-card-fee {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.panel-sevak .app-card-fee small {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #15803d;
+}
+
+.panel-sevak .fee-discount-inline {
+  font-size: 12px;
+  font-weight: 600;
+  color: #15803d;
+}
+
+/* Toasts must sit above the verify dialog overlay. */
+.toast-stack {
+  z-index: 1400;
+}
+
+/* ---- verify payment + discount dialog ---- */
+.panel-sevak .verify-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.panel-sevak .verify-card {
+  width: min(420px, 100%);
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  padding: 18px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.panel-sevak .verify-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel-sevak .verify-head strong {
+  display: block;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.panel-sevak .verify-head small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.panel-sevak .verify-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.panel-sevak .verify-close:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.panel-sevak .verify-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.panel-sevak .verify-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.panel-sevak .verify-row b {
+  color: var(--ink);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-sevak .verify-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.panel-sevak .verify-field input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  outline: none;
+}
+
+.panel-sevak .verify-field input:focus {
+  border-color: #0ea5e9;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15);
+}
+
+.panel-sevak .verify-discount-row b {
+  color: #15803d;
+}
+
+.panel-sevak .verify-total-row {
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.panel-sevak .verify-total-row b {
+  font-size: 19px;
+}
+
+.panel-sevak .verify-error {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+.panel-sevak .verify-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Merged Settings tab: membership rates + WhatsApp renewal alerts. */
+.panel-sevak .sevak-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panel-sevak .sevak-settings-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 4px;
+  background: #f1f5f9;
+  border-radius: 11px;
+}
+
+.panel-sevak .sevak-settings-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+  padding: 7px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.panel-sevak .sevak-settings-tab:hover {
+  color: #0369a1;
+  background: #fff;
+}
+
+.panel-sevak .sevak-settings-tab.active {
+  background: #fff;
+  color: #0369a1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
 @media (max-width: 700px) {
   .panel-sevak .member-filter-row {
     align-items: flex-start;

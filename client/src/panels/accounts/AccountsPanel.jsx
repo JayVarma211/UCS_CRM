@@ -648,7 +648,7 @@ export default function AccountsPanel() {
             <Route path="sim/*" element={<SimSection />} />
             <Route path="beneficiaries/*" element={<BeneficiariesPanel base="/accounts/beneficiaries" />} />
             <Route path="bill-reminder/*" element={<BillReminderPage />} />
-            <Route path="library" element={<SevakPanel />} />
+            <Route path="library" element={<SevakPanel canManageSettings />} />
             {/* Metropad moved here from the super-admin panel. A plain path, not a splat:
                 MetropadPage renders its dashboard directly and has no routes of
                 its own (the standalone build in metropad/App.jsx owns those). */}

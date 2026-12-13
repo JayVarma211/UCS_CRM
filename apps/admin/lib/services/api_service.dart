@@ -1160,6 +1160,29 @@ class ApiService {
     return res;
   }
 
+  static Future<http.Response> _sevakPut(String path, {Object? body}) async {
+    Future<http.Response> once() async => _put(
+          Uri.parse('$baseUrl/sevak-library$path'),
+          headers: await _headers(),
+          body: jsonEncode(body ?? const <String, dynamic>{}),
+        );
+
+    var res = await once();
+    if (res.statusCode == 401) res = await once();
+    return res;
+  }
+
+  static Future<http.Response> _sevakDelete(String path) async {
+    Future<http.Response> once() async => _delete(
+          Uri.parse('$baseUrl/sevak-library$path'),
+          headers: await _headers(),
+        );
+
+    var res = await once();
+    if (res.statusCode == 401) res = await once();
+    return res;
+  }
+
   static Map<String, dynamic> _sevakDecode(http.Response res, String fallback) {
     dynamic decoded;
     try {
@@ -1237,8 +1260,14 @@ class ApiService {
     };
   }
 
-  static Future<Map<String, dynamic>> verifySevakApplication(String id) async {
-    final res = await _sevakPost('/applications/$id/verify');
+  static Future<Map<String, dynamic>> verifySevakApplication(
+    String id, {
+    num discountAmount = 0,
+  }) async {
+    final res = await _sevakPost(
+      '/applications/$id/verify',
+      body: discountAmount > 0 ? {'discountAmount': discountAmount} : null,
+    );
     return _sevakRow(res, 'Could not verify this payment');
   }
 
@@ -1280,5 +1309,67 @@ class ApiService {
   static Future<Map<String, dynamic>> sendSevakMembershipEmail(String id) async {
     final res = await _sevakPost('/applications/$id/emails/membership');
     return _sevakDecode(res, 'Membership issued, but the email could not be sent');
+  }
+
+  // ---- PG renters ---------------------------------------------------------
+
+  static Future<List<Map<String, dynamic>>> listSevakPgRenters({
+    String? status,
+    String? q,
+  }) async {
+    final query = <String, String>{};
+    if (status != null && status.isNotEmpty && status != 'all') {
+      query['status'] = status;
+    }
+    if (q != null && q.trim().isNotEmpty) query['q'] = q.trim();
+    final res = await _sevakGet('/pg/renters', query: query);
+    final body = _sevakDecode(res, 'Could not load PG renters');
+    final data = body['data'];
+    if (data is! List) return const [];
+    return data
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
+  static Future<Map<String, dynamic>> getSevakPgRenter(String id) async {
+    final res = await _sevakGet('/pg/renters/$id');
+    return _sevakData(res, 'Could not load this renter');
+  }
+
+  static Future<Map<String, dynamic>> createSevakPgRenter(
+    Map<String, dynamic> values,
+  ) async {
+    final res = await _sevakPost('/pg/renters', body: values);
+    return _sevakRow(res, 'Could not add this renter');
+  }
+
+  static Future<Map<String, dynamic>> updateSevakPgRenter(
+    String id,
+    Map<String, dynamic> values,
+  ) async {
+    final res = await _sevakPut('/pg/renters/$id', body: values);
+    return _sevakRow(res, 'Could not save this renter');
+  }
+
+  static Future<void> deleteSevakPgRenter(String id) async {
+    final res = await _sevakDelete('/pg/renters/$id');
+    _sevakDecode(res, 'Could not delete this renter');
+  }
+
+  static Future<Map<String, dynamic>> collectSevakPgRent(
+    String id,
+    Map<String, dynamic> values,
+  ) async {
+    final res = await _sevakPost('/pg/renters/$id/rent', body: values);
+    return _sevakRow(res, 'Could not collect this rent');
+  }
+
+  static Future<Map<String, dynamic>> checkoutSevakPgRenter(
+    String id,
+    Map<String, dynamic> values,
+  ) async {
+    final res = await _sevakPost('/pg/renters/$id/checkout', body: values);
+    return _sevakRow(res, 'Could not check this renter out');
   }
 }

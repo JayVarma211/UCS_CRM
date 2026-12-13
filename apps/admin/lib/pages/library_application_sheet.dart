@@ -74,6 +74,18 @@ class _LibraryApplicationSheetState extends State<LibraryApplicationSheet> {
     return plan.isEmpty ? 'No plan' : plan;
   }
 
+  num get _discount {
+    final raw = _row['discount_amount'];
+    if (raw is num) return raw;
+    return num.tryParse(raw?.toString() ?? '') ?? 0;
+  }
+
+  num get _fee {
+    final raw = _row['membership_fee'];
+    if (raw is num) return raw;
+    return num.tryParse(raw?.toString() ?? '') ?? 0;
+  }
+
   Future<void> _loadDetail() async {
     final id = _id;
     if (id == null) {
@@ -163,136 +175,126 @@ class _LibraryApplicationSheetState extends State<LibraryApplicationSheet> {
   // ---- Actions ---------------------------------------------------------
 
   Future<void> _verify() async {
-    final scheme = Theme.of(context).colorScheme;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Verify payment?'),
-        content: Text(
-          'This confirms the payment recorded for $_name. The application then '
-          'moves to Verified and can be approved.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: scheme.secondary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Verify'),
-          ),
-        ],
-      ),
+    final actual = _fee;
+    final controller = TextEditingController(
+      text: actual == actual.roundToDouble()
+          ? actual.round().toString()
+          : actual.toString(),
     );
-    if (ok != true) return;
-    final id = _id;
-    if (id == null) return;
-    await _perform(
-      'verify',
-      () => ApiService.verifySevakApplication(id),
-      (_) => 'Payment verified',
-    );
-  }
+    String? error;
+    num collect = actual;
 
-  Future<void> _approve() async {
-    var sendEmail = true;
-    final ok = await showDialog<bool>(
+    final amount = await showDialog<num>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Approve membership?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'A membership ID will be issued for $_name and the application '
-                'will be marked Approved.',
+        builder: (ctx, setDialogState) {
+          final discount = (actual - collect).clamp(0, actual).toDouble();
+          return AlertDialog(
+            title: const Text('Verify payment'),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(child: Text('Actual amount')),
+                      Text(
+                        formatSevakInr(actual),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Amount to collect (₹)',
+                      errorText: error,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onChanged: (value) {
+                      final parsed = num.tryParse(value.trim());
+                      setDialogState(() {
+                        collect = parsed ?? 0;
+                        error = parsed == null || parsed < 0 || parsed > actual
+                            ? 'Enter an amount up to ${formatSevakInr(actual)}'
+                            : null;
+                      });
+                    },
+                  ),
+                  if (discount > 0) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Expanded(child: Text('Discount')),
+                        Text(
+                          formatSevakInr(discount),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF15803d),
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                value: sendEmail,
-                onChanged: (value) => setDialogState(() => sendEmail = value),
-                title: const Text('Send membership email'),
-                subtitle: const Text('Uses the email on the application.'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: _sevakGreen,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                onPressed: () {
+                  final parsed = num.tryParse(controller.text.trim());
+                  if (parsed == null || parsed < 0 || parsed > actual) {
+                    setDialogState(
+                      () => error =
+                          'Enter an amount up to ${formatSevakInr(actual)}',
+                    );
+                    return;
+                  }
+                  Navigator.pop(ctx, parsed);
+                },
+                child: Text('Verify ${formatSevakInr(collect)}'),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: _sevakGreen,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Approve'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
-    if (ok != true) return;
-    await _approveNow(sendEmail: sendEmail);
-  }
+    controller.dispose();
+    if (amount == null) return;
 
-  Future<void> _approveNow({required bool sendEmail}) async {
     final id = _id;
-    if (id == null || _busyAction != null) return;
-    setState(() => _busyAction = 'approve');
-    try {
-      final updated = await ApiService.approveSevakApplication(id);
-      if (!mounted) return;
-      _merge(updated);
-      await widget.onChanged?.call();
-      if (!mounted) return;
-      final membershipId =
-          updated['membership_id']?.toString() ??
-          _row['membership_id']?.toString();
-      _snack(
-        membershipId == null || membershipId.isEmpty
-            ? 'Membership approved'
-            : 'Membership $membershipId issued',
-      );
-      if (sendEmail) {
-        try {
-          final result = await ApiService.sendSevakMembershipEmail(id);
-          if (!mounted) return;
-          final sent = result['sent'] == true;
-          _snack(
-            sent
-                ? 'Membership email sent'
-                : 'Membership issued, but the email failed: '
-                      '${result['error'] ?? 'unknown error'}',
-            error: !sent,
-          );
-        } catch (error) {
-          if (!mounted) return;
-          _snack(
-            'Membership issued, but the email failed: ${sevakErrorMessage(error)}',
-            error: true,
-          );
-        }
-      }
-    } catch (error) {
-      if (!mounted) return;
-      _handleAuthError(error);
-    } finally {
-      if (mounted) setState(() => _busyAction = null);
-    }
+    if (id == null) return;
+    final discount = (actual - amount).clamp(0, actual).toDouble();
+    await _perform(
+      'verify',
+      () => ApiService.verifySevakApplication(id, discountAmount: discount),
+      (_) => discount > 0
+          ? 'Payment verified · ${formatSevakInr(discount)} discount'
+          : 'Payment verified · membership approved',
+    );
   }
 
   Future<void> _reject() async {
@@ -506,6 +508,9 @@ class _LibraryApplicationSheetState extends State<LibraryApplicationSheet> {
 
   Widget _buildHeader(ColorScheme scheme, TextTheme textTheme) {
     final status = _row['status']?.toString();
+    final stampMeta = status == 'APPROVED'
+        ? (sevakMembershipStatusMeta(_row) ?? sevakStatusMeta(status))
+        : sevakStatusMeta(status);
     final membershipId = _row['membership_id']?.toString().trim() ?? '';
     final ref = _row['ref']?.toString().trim() ?? '';
 
@@ -539,7 +544,7 @@ class _LibraryApplicationSheetState extends State<LibraryApplicationSheet> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     SevakStatusStamp(
-                      meta: sevakStatusMeta(status),
+                      meta: stampMeta,
                       fontSize: 11,
                     ),
                     if (ref.isNotEmpty)
@@ -625,13 +630,27 @@ class _LibraryApplicationSheetState extends State<LibraryApplicationSheet> {
                 ),
               ),
               const SizedBox(width: 12),
-              Text(
-                formatSevakInr(_row['membership_fee']),
-                style: textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    formatSevakInr(_row['membership_fee']),
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (_discount > 0)
+                    Text(
+                      '${formatSevakInr(_discount)} off',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: const Color(0xFF15803d),
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
@@ -960,16 +979,7 @@ class _LibraryApplicationSheetState extends State<LibraryApplicationSheet> {
   ) {
     final canRenew = actions.canRenew && _plan != 'No plan';
     Widget? primary;
-    if (actions.canApprove) {
-      primary = _primaryButton(
-        key: 'approve',
-        label: 'Approve membership',
-        icon: LucideIcons.badgeCheck,
-        color: _sevakGreen,
-        onPressed: _approve,
-        scheme: scheme,
-      );
-    } else if (actions.canVerify) {
+    if (actions.canVerify) {
       primary = _primaryButton(
         key: 'verify',
         label: 'Verify payment',

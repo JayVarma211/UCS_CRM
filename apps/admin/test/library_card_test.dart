@@ -61,14 +61,31 @@ void main() {
       find.text('Riya Sharma With A Very Long Middle Name'),
       findsOneWidget,
     );
-    expect(find.textContaining('SL-2026-0004'), findsOneWidget);
-    expect(find.textContaining('Half-Yearly'), findsOneWidget);
-    expect(find.textContaining('31 Jan'), findsOneWidget);
-    expect(find.textContaining('9,900'), findsOneWidget);
-    expect(find.text('Approved'), findsOneWidget);
+    expect(find.textContaining('Expired'), findsOneWidget);
+    expect(find.textContaining('SL-2026-0004'), findsNothing);
+    expect(find.textContaining('Half-Yearly'), findsNothing);
+    expect(find.textContaining('9,900'), findsNothing);
   });
 
-  testWidgets('draws a pending row at 360dp with the status stamp', (
+  testWidgets('shows Active membership days on a live row', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final row = _row(
+      status: 'APPROVED',
+      id: 'SL-2026-0005',
+    )..['end_date'] = '2099-12-31';
+    await tester.pumpWidget(_host(row));
+    await tester.pump();
+
+    expect(find.text('Riya Sharma'), findsOneWidget);
+    expect(find.textContaining('days'), findsOneWidget);
+    expect(find.text('Active'), findsNothing);
+  });
+
+  testWidgets('draws a pending row at 360dp with the start countdown', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 800);
@@ -79,8 +96,9 @@ void main() {
     await tester.pumpWidget(_host(_row(status: 'PAYMENT_SUBMITTED')));
     await tester.pump();
 
-    expect(find.text('To verify'), findsOneWidget);
-    expect(find.textContaining('31 Jan'), findsOneWidget);
-    expect(find.textContaining('Half-Yearly'), findsOneWidget);
+    expect(find.text('Riya Sharma'), findsOneWidget);
+    expect(find.text('Start overdue'), findsOneWidget);
+    expect(find.textContaining('31 Jan'), findsNothing);
+    expect(find.textContaining('Half-Yearly'), findsNothing);
   });
 }

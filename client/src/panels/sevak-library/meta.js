@@ -36,27 +36,27 @@ export function statusMeta(s) {
 }
 
 // Payment side of an application, shown separately from the membership status:
-// APPROVED means the fee is settled and the membership has been issued.
+// APPROVED means the fee is settled and the membership has been issued. The
+// moment an approved membership expires its payment reads Unpaid again.
 export const PAY_STATUS_META = {
   SUBMITTED: { label: 'Payment pending', cls: 'SUBMITTED' },
   PAYMENT_SUBMITTED: { label: 'Awaiting verification', cls: 'PAYMENT_SUBMITTED' },
   VERIFIED: { label: 'Verified', cls: 'VERIFIED' },
   APPROVED: { label: 'Paid', cls: 'APPROVED' },
+  UNPAID: { label: 'Unpaid', cls: 'UNPAID' },
   REJECTED: { label: 'Rejected', cls: 'REJECTED' }
 }
 
-export function payStatusMeta(s) {
+export function payStatusMeta(s, membership) {
+  if (membership === 'inactive') return PAY_STATUS_META.UNPAID
   return PAY_STATUS_META[s] || { label: s || '—', cls: 'SUBMITTED' }
 }
 
 // Membership (subscription) status. A live approved membership is Active until
-// its end date. Once it lapses it stays in a 15-day grace window, then becomes
-// Inactive. Matches the "Ongoing memberships" card (Approved & not yet expired).
-export const GRACE_DAYS = 15
-
+// its end date; the moment it lapses it becomes Inactive (no grace window).
+// Matches the "Ongoing memberships" card (Approved & not yet expired).
 export const MEMBERSHIP_STATUS_META = {
   active: { label: 'Active', dot: '#22c55e', soft: '#dcfce7', text: '#15803d' },
-  grace: { label: 'Grace', dot: '#f59e0b', soft: '#fef3c7', text: '#92400e' },
   inactive: { label: 'Inactive', dot: '#ef4444', soft: '#fee2e2', text: '#b91c1c' },
   pending: { label: 'Pending', dot: '#3b82f6', soft: '#dbeafe', text: '#1d4ed8' }
 }
@@ -66,7 +66,6 @@ export function membershipStatus(row) {
   if (row.status !== 'APPROVED') return 'pending'
   const d = daysUntil(row.end_date)
   if (d === null || d >= 0) return 'active'
-  if (d >= -GRACE_DAYS) return 'grace'
   return 'inactive'
 }
 

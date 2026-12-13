@@ -83,6 +83,52 @@ const List<String> sevakStatusOrder = [
 SevakStatusMeta sevakStatusMeta(String? status) =>
     sevakStatusMetaMap[status] ?? sevakUnknownStatus;
 
+// Membership status derived from the application status and end date. An
+// approved membership is Active until its end date and Inactive the moment it
+// lapses (no grace window), matching the web library panel.
+const SevakStatusMeta sevakMembershipActive = SevakStatusMeta(
+  label: 'Active',
+  shortLabel: 'Active',
+  color: Color(0xFF22c55e),
+  soft: Color(0xFFdcfce7),
+  text: Color(0xFF15803d),
+);
+
+const SevakStatusMeta sevakMembershipInactive = SevakStatusMeta(
+  label: 'Inactive',
+  shortLabel: 'Inactive',
+  color: Color(0xFFef4444),
+  soft: Color(0xFFfee2e2),
+  text: Color(0xFFb91c1c),
+);
+
+const SevakStatusMeta sevakMembershipPending = SevakStatusMeta(
+  label: 'Pending',
+  shortLabel: 'Pending',
+  color: Color(0xFF3b82f6),
+  soft: Color(0xFFdbeafe),
+  text: Color(0xFF1d4ed8),
+);
+
+SevakStatusMeta? sevakMembershipStatusMeta(Map<String, dynamic> row) {
+  final status = row['status']?.toString();
+  if (status == null || status == 'REJECTED') return null;
+  if (status != 'APPROVED') return sevakMembershipPending;
+  final d = sevakDaysUntil(row['end_date']);
+  if (d == null || d >= 0) return sevakMembershipActive;
+  return sevakMembershipInactive;
+}
+
+/// Sort order for the library register: pending applications first, then live
+/// memberships, then expired ones; rejected rows stay at the bottom.
+int sevakMembershipRank(Map<String, dynamic> row) {
+  final status = row['status']?.toString();
+  if (status == null || status == 'REJECTED') return 3;
+  if (status != 'APPROVED') return 0;
+  final d = sevakDaysUntil(row['end_date']);
+  return d == null || d >= 0 ? 1 : 2;
+}
+
 String sevakStatusLabel(String? status) => status == null || status.isEmpty
     ? sevakUnknownStatus.label
     : sevakStatusMeta(status).label;
@@ -238,6 +284,8 @@ Color sevakDaysToneColor(String tone) {
       return const Color(0xFFea580c);
     case 'yellow':
       return const Color(0xFFd97706);
+    case 'blue':
+      return const Color(0xFF2563eb);
     default:
       return const Color(0xFF15803d);
   }
@@ -253,9 +301,25 @@ SevakDaysInfo? sevakDaysRemaining(dynamic endDate) {
     return SevakDaysInfo(d, 'red', 'Expired $n day${n == 1 ? '' : 's'} ago');
   }
   if (d == 0) return const SevakDaysInfo(0, 'red', 'Expires today');
-  if (d <= 6) return SevakDaysInfo(d, 'orange', '$d day${d == 1 ? '' : 's'}');
-  if (d <= 14) return SevakDaysInfo(d, 'yellow', '$d days');
-  return SevakDaysInfo(d, 'green', '$d days');
+  final label = '$d day${d == 1 ? '' : 's'} left';
+  if (d <= 6) return SevakDaysInfo(d, 'orange', label);
+  if (d <= 14) return SevakDaysInfo(d, 'yellow', label);
+  return SevakDaysInfo(d, 'green', label);
+}
+
+/// Status-aware days line for the library tile: approved memberships count
+/// down to the end date, pending ones count down to the selected start date.
+SevakDaysInfo? sevakDaysForRow(Map<String, dynamic> row) {
+  final status = row['status']?.toString();
+  if (status == null || status == 'REJECTED') return null;
+  if (status == 'APPROVED') return sevakDaysRemaining(row['end_date']);
+  final d = sevakDaysUntil(row['start_date']);
+  if (d == null) return null;
+  if (d > 0) {
+    return SevakDaysInfo(d, 'blue', 'Starts in $d day${d == 1 ? '' : 's'}');
+  }
+  if (d == 0) return const SevakDaysInfo(0, 'blue', 'Starts today');
+  return SevakDaysInfo(d, 'orange', 'Start overdue');
 }
 
 // ---- Money -------------------------------------------------------------
